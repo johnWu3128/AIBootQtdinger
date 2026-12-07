@@ -1,0 +1,303 @@
+"""Telegram跟单工作台API；沿用网站登录并逐项隔离当前用户。@author wuyc"""
+from functools import wraps
+import json
+from pathlib import Path
+import time
+import uuid
+
+from flask import Blueprint, jsonify, request, g, send_from_directory
+
+from app.utils.auth import login_required, admin_required
+from app.services.follow_trading.runtime import get_runtime
+from app.services.follow_trading.parser import parse_message
+
+follow_bp = Blueprint('follow_trading', __name__)
+WEB = Path(__file__).resolve().parent.parent / 'static' / 'follow-trading'
+
+
+def endpoint(fn):
+    """返回统一错误，不将密钥、会话或第三方响应原文暴露给浏览器。"""
+    @wraps(fn)
+    def wrapped(*args, **kwargs):
+        try:
+            data = fn(*args, **kwargs)
+            response = jsonify({'code': 1, 'msg': 'success', 'data': data})
+            response.headers['Cache-Control'] = 'no-store'
+            return response
+        except (ValueError, TypeError, KeyError) as exc:
+            # 只展示本模块产生的中文校验信息，第三方异常统一隐藏。
+            message = str(exc)
+            if not any('\u4e00' <= c <= '\u9fff' for c in message) or len(message) > 220:
+                message = '参数或执行条件无效，请检查输入、行情及账户设置'
+            return jsonify({'code': 0, 'msg': message, 'data': None}), 400
+        except Exception:
+            return jsonify({'code': 0, 'msg': '操作未完成，请检查服务、代理和账户配置；不会自动重发实盘单', 'data': None}), 503
+    return wrapped
+
+
+def body():
+    """限制请求尺寸与对象类型，避免任意大型文本写入账本。"""
+    if request.content_length and request.content_length > 65536:
+        raise ValueError('请求内容过大')
+    data = request.get_json(silent=True)
+    if not isinstance(data, dict):
+        raise ValueError('请求必须是JSON对象')
+    return data
+
+
+def telegram():
+    """登录操作只在持有会话的领导worker进行。"""
+    manager = get_runtime().telegram
+    if not manager:
+        raise ValueError('当前worker不是监听进程，请将GUNICORN_WORKERS设为1后重试')
+    return manager
+
+
+@follow_bp.route('/ui/')
+def workbench():
+    """公开页面外壳，数据接口仍要求网站Bearer登录。"""
+    response = send_from_directory(WEB, 'index.html')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@follow_bp.route('/assets/<path:name>')
+def asset(name):
+    """提供工作台资源；不暴露账本目录。"""
+    if name not in ('app.js', 'app.css', 'nav.js'):
+        return '', 404
+    response = send_from_directory(WEB, name)
+    response.headers['Cache-Control'] = 'no-cache'
+    return response
+
+
+@follow_bp.route('/state')
+@login_required
+@endpoint
+def state():
+    """返回当前用户的信号、持仓、订单和统计。"""
+    runtime = get_runtime()
+    result = runtime.engine.state(g.user_id, request.args.get('period', 'day'), request.args.get('mode', 'paper'))
+    result['worker']['leader'] = runtime.leader
+    result['telegram'] = telegram().status(g.user_id)
+    result['telegram'].pop('qr_url', None)
+    import os
+    result['live_allowed'] = os.getenv('FOLLOW_ALLOW_LIVE_TRADING', 'false').lower() == 'true'
+    result['ai'] = {'provider': os.getenv('LLM_PROVIDER', ''),
+                    'base_url': os.getenv('CUSTOM_API_URL', ''),
+                    'model': os.getenv('CUSTOM_MODEL', ''),
+                    'configured': bool(os.getenv('CUSTOM_API_KEY', ''))}
+    from app.services.ai_failover import get_router
+    result['ai']['failover'] = get_router().status()
+    return result
+
+
+@follow_bp.route('/settings', methods=['POST'])
+@login_required
+@endpoint
+def settings():
+    """更新当前用户自己的交易配置。"""
+    return get_runtime().engine.save_settings(g.user_id, body())
+
+
+@follow_bp.route('/channels', methods=['POST'])
+@login_required
+@endpoint
+def channels():
+    """绑定频道ID与自动跟随开关。"""
+    return get_runtime().engine.save_channel(g.user_id, body())
+
+
+@follow_bp.route('/preview', methods=['POST'])
+@login_required
+@endpoint
+def preview():
+    """粘贴消息只解析预览，不保存、不成交。"""
+    data = body()
+    if data.get('parser', 'auto') not in ('auto', 'sanma', 'aoying') or not isinstance(data.get('text'), str) or len(data['text']) > 16000:
+        raise ValueError('请选择解析器，并输入不超过16000字的消息')
+    return parse_message(data['text'], data.get('parser', 'auto'))
+
+
+@follow_bp.route('/messages', methods=['POST'])
+@login_required
+@endpoint
+def manual_message():
+    """手工消息默认只观察，明确勾选模拟后才可进入模拟执行队列。"""
+    data = body()
+    if data.get('simulate', False) is not True and data.get('simulate', False) is not False:
+        raise ValueError('模拟开关必须为布尔值')
+    engine = get_runtime().engine
+    item = engine.ingest(g.user_id, str(data.get('source_id', '')), 'manual:' + uuid.uuid4().hex,
+                         data.get('text'), historical=not data.get('simulate', False),
+                         origin='manual', auto=False)
+    if data.get('simulate') and item['status'] == 'ready':
+        engine.execute(g.user_id, item['id'], 'paper')
+    with engine.store.tx() as db:
+        return engine.store.get(db, g.user_id, item['id'])
+
+
+@follow_bp.route('/signals/<signal_id>/approve', methods=['POST'])
+@login_required
+@endpoint
+def approve(signal_id):
+    """人工修订明确的结构化参数后执行，不支持历史消息补单。"""
+    data = body()
+    return get_runtime().engine.execute(g.user_id, signal_id, data.get('mode', 'paper'), data.get('plan'))
+
+
+@follow_bp.route('/positions/<position_id>/close', methods=['POST'])
+@login_required
+@endpoint
+def close(position_id):
+    """按剩余持仓比例平仓。"""
+    return get_runtime().engine.close_position(g.user_id, position_id, body().get('fraction', 1))
+
+
+@follow_bp.route('/orders/<order_id>/cancel', methods=['POST'])
+@login_required
+@endpoint
+def cancel(order_id):
+    """只撤销本人本网站挂单，不做交易所账户级全撤。"""
+    body()
+    runtime = get_runtime()
+    with runtime.engine.store.tx() as db:
+        order = runtime.engine.store.get(db, g.user_id, order_id)
+        if not order or order.get('status') not in ('pending', 'submitted', 'partially_filled'):
+            raise ValueError('挂单不存在或已不允许撤销')
+        if order['mode'] == 'paper':
+            order['status'] = 'cancelled'
+            return runtime.engine.store.put(db, g.user_id, 'order', order)
+    from app.services.follow_trading.live import client_for, reconcile_order
+    client = client_for(g.user_id, order['credential_id'])
+    client.cancel_order(market_type='swap', symbol=order['symbol'], cl_ord_id=order['id'])
+    reconcile_order(runtime.engine, g.user_id, order['id'], client)
+    return {'status': 'cancel_requested'}
+
+
+@follow_bp.route('/quote')
+@login_required
+@endpoint
+def quote():
+    """查询固定OKX主机的受支持合约实价。"""
+    import re
+    symbol = request.args.get('symbol', 'BTC-USDT-SWAP')
+    if not re.fullmatch(r'[A-Z0-9]{2,12}-USDT-SWAP', symbol):
+        raise ValueError('请输入有效的USDT永续合约名')
+    return get_runtime().engine.market.quote(symbol)
+
+
+@follow_bp.route('/telegram/config', methods=['POST'])
+@login_required
+@endpoint
+def telegram_config():
+    """保存本人的开发应用信息。"""
+    data = body()
+    return telegram().configure(g.user_id, data.get('api_id'), data.get('api_hash'))
+
+
+@follow_bp.route('/telegram/qr', methods=['POST'])
+@login_required
+@endpoint
+def telegram_qr():
+    """申请扫码登录并生成SVG二维码，不在日志记录扫码令牌。"""
+    body()
+    manager = telegram()
+    result = manager.call(manager.start_qr(g.user_id))
+    if result.get('qr_url'):
+        import qrcode
+        import qrcode.image.svg
+        import base64
+        import io
+        image = qrcode.make(result['qr_url'], image_factory=qrcode.image.svg.SvgPathImage)
+        output = io.BytesIO()
+        image.save(output)
+        result['qr_image'] = 'data:image/svg+xml;base64,' + base64.b64encode(output.getvalue()).decode()
+        result.pop('qr_url', None)
+    return result
+
+
+@follow_bp.route('/telegram/status')
+@login_required
+@endpoint
+def telegram_status():
+    """轮询扫码进度，不返回原始二维码令牌。"""
+    result = telegram().status(g.user_id)
+    result.pop('qr_url', None)
+    return result
+
+
+@follow_bp.route('/telegram/password', methods=['POST'])
+@login_required
+@endpoint
+def telegram_password():
+    """完成可选两步验证，密码不保存。"""
+    value = body().get('password')
+    if not isinstance(value, str) or not 1 <= len(value) <= 256:
+        raise ValueError('请输入有效的两步验证密码')
+    manager = telegram()
+    return manager.call(manager.password(g.user_id, value))
+
+
+@follow_bp.route('/telegram/dialogs')
+@login_required
+@endpoint
+def telegram_dialogs():
+    """获取本人已加入频道列表供精确绑定。"""
+    manager = telegram()
+    return manager.call(manager.dialogs(g.user_id))
+
+
+@follow_bp.route('/telegram/logout', methods=['POST'])
+@login_required
+@endpoint
+def telegram_logout():
+    """撤销网站自己的Telegram授权。"""
+    body()
+    manager = telegram()
+    return manager.call(manager.logout(g.user_id))
+
+
+@follow_bp.route('/ai/test', methods=['POST'])
+@login_required
+@admin_required
+@endpoint
+def ai_test():
+    """管理员发起真实模型调用，只返回回答和非敏感配置。"""
+    body()
+    from app.services.llm import LLMService
+    service = LLMService()
+    from app.services.ai_failover import get_router
+    answer = service.call_llm_api([{'role': 'user', 'content': '请只回复：连接成功'}], temperature=0,
+                                  use_fallback=False, use_json_mode=False, try_alternative_providers=False)
+    return {'answer': answer[:300], 'provider': service.provider.value,
+            'base_url': service.base_url, 'model': service.get_default_model(),
+            'actual_provider': get_router().last_result_provider(),
+            'routing': get_router().status()}
+
+
+@follow_bp.route('/ai/codex/status')
+@login_required
+@admin_required
+@endpoint
+def codex_status():
+    """仅管理员查看Codex授权及一次性设备码。@author wuyc"""
+    from app.services.ai_failover import bridge_request, get_router
+    return {'account': bridge_request('/status'), 'routing': get_router().status()}
+
+
+@follow_bp.route('/ai/codex/<action>', methods=['POST'])
+@login_required
+@admin_required
+@endpoint
+def codex_action(action):
+    """管理员登录、退出、开关和备用通道实际调用验证。@author wuyc"""
+    from app.services.ai_failover import bridge_request, get_router
+    data = body()
+    if action in ('login', 'logout'):
+        return bridge_request('/' + action, {})
+    if action == 'configure':
+        return get_router().configure(data.get('enabled'))
+    if action == 'test':
+        return bridge_request('/infer', {'messages': [{'role': 'user', 'content': '只回复：备用连接成功'}]}, timeout=190)
+    raise ValueError('不支持的Codex操作')

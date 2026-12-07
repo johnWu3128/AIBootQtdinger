@@ -28,6 +28,10 @@ logs/
 
 # Data (在 docker-compose 中挂载)
 data/memory/*.db
+data/follow-trading*
+data/follow-private/
+*.session
+*.session-journal
 
 # Git
 .git/

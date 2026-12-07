@@ -36,3 +36,7 @@ ib_insync>=0.9.86
 # SerpAPI - Google/Bing search scraper (free 100 requests/month)
 # google-search-results>=2.4.0
 alpaca-py>=0.30.0
+# Telegram user-account authorization and portable follow-trading worker.
+Telethon>=1.40.0,<2
+qrcode>=8.2,<9
+portalocker>=3.2,<4

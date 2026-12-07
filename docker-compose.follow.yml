@@ -1,0 +1,15 @@
+# Windows Podman: add -f docker-compose.podman.yml before this override.
+# Linux Docker: docker compose -f docker-compose.yml -f docker-compose.follow.yml up -d --build
+services:
+  backend:
+    image: quantdinger-follow-backend:dev
+    environment:
+      - GUNICORN_WORKERS=1
+      - FOLLOW_DB_PATH=/app/data/follow-trading.sqlite3
+  frontend:
+    image: quantdinger-follow-frontend:dev
+    pull_policy: never
+    build:
+      context: ./deploy/frontend
+      args:
+        FRONTEND_BASE: ${FRONTEND_IMAGE:-ghcr.io/brokermr810/quantdinger-frontend}:${IMAGE_TAG:-latest}

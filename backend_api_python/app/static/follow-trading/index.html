@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Telegram 跟单工作台 · QuantDinger</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23087f8c'/%3E%3Ctext x='8' y='29' font-size='29' fill='white'%3EQ%3C/text%3E%3C/svg%3E">
+  <link rel="stylesheet" href="../assets/app.css">
+  <script defer src="../assets/app.js"></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <a class="brand" href="/#/dashboard"><span class="brand-icon">Q</span><span>QuantDinger<small>TELEGRAM COPY TRADING</small></span></a>
+    <div class="nav-label">跟单工作台</div>
+    <nav id="nav" aria-label="功能导航">
+      <button class="active" data-tab="signals"><span>◈</span>信号总览</button>
+      <button data-tab="positions"><span>◷</span>持仓与资金</button>
+      <button data-tab="orders"><span>☷</span>订单与成交</button>
+      <button data-tab="stats"><span>▥</span>胜率统计</button>
+      <button data-tab="telegram"><span>↗</span>Telegram 接入</button>
+      <button data-tab="settings"><span>⚙</span>跟单设置</button>
+    </nav>
+    <div class="sidebar-bottom"><a href="/#/strategy-live">← 返回原网站</a><span>Windows / Linux 共用账本</span><span id="worker-mini">正在连接服务…</span></div>
+  </aside>
+  <main>
+    <header class="topbar"><div><div class="eyebrow">COPY TRADING</div><h1 id="page-title">信号总览</h1></div><div class="top-actions"><div class="segmented" id="mode"><button class="selected" data-mode="paper">本地模拟</button><button data-mode="live">正式账户</button></div><button id="refresh" class="button secondary">↻ 刷新</button></div></header>
+    <div id="login-warning" class="notice danger hidden">网站登录已过期。请<a href="/#/user/login">返回登录</a>，然后重新打开此工作台。</div>
+    <div class="statusline"><span id="connection">连接中</span><span id="telegram-mini">Telegram 未接入</span><span id="last-refresh">—</span><button id="pause" class="text-button">暂停新单</button></div>
+    <div id="global-notice" class="notice">本地模拟使用 OKX 实时报价，不会向交易所提交订单。每位信号来源单独分配本金、单独统计。</div>
+    <section class="metrics" id="metrics"></section>
+
+    <section class="tab active" id="tab-signals">
+      <div class="section-heading"><div><h2>关注的信号来源</h2><p>先观察可执行计划，再决定跟随谁。历史消息与持仓快照只展示。</p></div><button class="button primary" id="open-message">＋ 粘贴消息验证</button></div>
+      <div class="inline-actions"><button class="button primary" id="add-source">＋ 新增监控来源</button><span class="hint">按 Telegram 窗口名称搜索频道、群组或联系人，可随时增加。</span></div>
+      <div class="source-grid" id="sources"></div>
+      <div class="panel"><div class="panel-heading"><h2>动态消息与有效计划</h2><select id="signal-filter" aria-label="筛选信号"><option value="all">全部消息</option><option value="review">待确认</option><option value="ready">有效待执行</option><option value="executed">已处理</option><option value="historical">历史观察</option></select></div><div id="signals" class="signal-list"></div></div>
+    </section>
+    <section class="tab" id="tab-positions">
+      <div class="section-heading"><div><h2>来源独立账户</h2><p>设置中的本金用于新建账户；已有账户的资金及交易历史会保留。</p></div></div><div class="wallet-grid" id="wallets"></div>
+      <div class="panel"><div class="panel-heading"><h2>当前持仓</h2><span class="muted">暂停新单后，已有仓位的保护性止损继续运行</span></div><div class="table-wrap" id="positions"></div></div>
+    </section>
+    <section class="tab" id="tab-orders">
+      <div class="panel"><div class="panel-heading"><h2>订单状态</h2><span class="muted">提交 ≠ 成交；正式单以 OKX 核对结果为准</span></div><div class="table-wrap" id="orders"></div></div>
+      <div class="panel"><div class="panel-heading"><h2>平仓成交明细</h2><span class="muted">部分平仓会产生明细，完整平仓后才进入胜率统计</span></div><div class="table-wrap" id="fills"></div></div>
+    </section>
+    <section class="tab" id="tab-stats">
+      <div class="section-heading"><div><h2>按来源比较表现</h2><p>按完整交易的平仓时间归属。胜率 = 净盈利的完整交易数 ÷ 完整平仓数；保本交易计入分母。</p></div><div class="segmented" id="period"><button class="selected" data-period="day">每天</button><button data-period="week">每周</button><button data-period="month">每月</button></div></div>
+      <div class="notice">净盈亏已计交易手续费与模拟滑点；暂不模拟资金费率、强平保险及交易所完整强平规则。尚无完整平仓时显示“—”，不能据此判断长期表现。</div>
+      <div class="panel"><div class="panel-heading"><h2 id="stats-title">每日统计</h2><span class="muted" id="stats-zone"></span></div><div class="table-wrap" id="statistics"></div></div>
+    </section>
+    <section class="tab" id="tab-telegram">
+      <div class="section-heading"><div><h2>连接自己的 Telegram</h2><p>为本网站单独授权。电脑端和服务器端使用同一套接入方式，不读取 Telegram Desktop 的 tdata。</p></div><span class="badge" id="telegram-state">未配置</span></div>
+      <div class="two-col"><div class="panel"><div class="panel-heading"><h2>1　开发应用信息</h2></div><form id="telegram-form" class="form-body" autocomplete="off"><p class="muted">尚未申请时，前往 <a href="https://my.telegram.org/apps" target="_blank" rel="noopener noreferrer">my.telegram.org/apps</a>，用自己的账号创建应用。这里填写 API ID / API Hash，不能填写 Bot Token。</p><label>API ID<input id="api-id" inputmode="numeric" autocomplete="off" required placeholder="仅数字"></label><label>API Hash<input id="api-hash" type="password" autocomplete="new-password" required placeholder="32位字符串，保存后不回显"></label><button class="button primary" type="submit">加密保存应用信息</button><p id="telegram-configured" class="hint"></p></form></div>
+      <div class="panel"><div class="panel-heading"><h2>2　扫码授权</h2></div><div class="form-body"><p id="tg-message">请先保存应用信息。</p><div id="qr-box" class="qr-box hidden"></div><div class="inline-actions"><button id="start-qr" class="button primary">生成登录二维码</button><button id="logout-tg" class="button secondary">退出网站会话</button></div><form id="password-form" class="hidden"><label>Telegram 两步验证密码<input id="tg-password" type="password" autocomplete="current-password"></label><button class="button primary" type="submit">完成两步验证</button></form><p class="hint">扫码后会话加密保存于后端持久卷。请勿把二维码、会话或开发密钥分享给他人。换服务器时可重新扫码，无需复制电脑端程序。</p></div></div></div>
+      <div class="panel"><div class="panel-heading"><h2>3　绑定已加入的频道</h2><button class="button secondary" id="load-dialogs">读取本人频道列表</button></div><div class="form-body"><p class="muted">以频道 ID 精确绑定，防止重名误选。首次启用仅加载最近消息作为观察，之后的新消息才进入跟单。</p><div id="channel-forms"></div></div></div>
+    </section>
+    <section class="tab" id="tab-settings">
+      <div class="two-col"><div class="panel"><div class="panel-heading"><h2>模拟资金与风控</h2></div><form id="settings-form" class="form-body"><div class="form-grid">
+        <label>每位来源的初始本金（USDT）<input name="initial_balance" type="number" min="10" max="1000000000" step="1"></label>
+        <label>单次保证金上限（%）<input name="margin_pct" type="number" min="0.01" max="30" step="0.01"></label>
+        <label>最大杠杆<input name="max_leverage" type="number" min="1" max="20" step="1"></label>
+        <label>总保证金占用上限（%）<input name="max_exposure_pct" type="number" min="1" max="80" step="1"></label>
+        <label>允许偏离频道参考价（%）<input name="max_slippage_pct" type="number" min="0.01" max="10" step="0.01"></label>
+        <label>默认保护止损距离（%）<input name="default_stop_pct" type="number" min="0.1" max="30" step="0.1"></label>
+        <label>模拟单边手续费（比例）<input name="fee_rate" type="number" min="0" max="0.02" step="0.0001"></label>
+        <label>模拟单边滑点（比例）<input name="slippage" type="number" min="0" max="0.02" step="0.0001"></label>
+        <label>新消息有效期（秒）<input name="signal_ttl_seconds" type="number" min="10" max="3600" step="1"></label>
+        <label>限价挂单有效期（秒）<input name="pending_ttl_seconds" type="number" min="60" max="604800" step="1"></label>
+        <label>统计时区<select name="stats_timezone"><option>Asia/Shanghai</option><option>Asia/Tokyo</option><option>UTC</option></select></label>
+      </div><label class="check"><input name="paper_enabled" type="checkbox">允许本地模拟成交</label><button class="button primary" type="submit">保存模拟与风控设置</button><p class="hint">如频道发100倍、此处上限为5倍，实际按5倍计算。未给止损时使用默认保护距离。XAU等不支持的OKX合约会明确拒绝，不替换为其他资产。</p></form></div>
+      <div><div class="panel"><div class="panel-heading"><h2>正式账户跟单</h2><span class="badge danger">默认关闭</span></div><form id="live-form" class="form-body"><p id="live-gate" class="notice">服务器尚未开放实盘。</p><label>默认OKX专用子账户<select id="credential-id"><option value="">请选择已保存的OKX账户</option></select></label><label class="check"><input id="live-enabled" type="checkbox">开启实盘总开关</label><button class="button secondary" type="submit">保存实盘开关</button><p class="hint">须先在原网站“实盘券商账户”保存凭据。仅支持OKX USDT线性永续、单向持仓和逐仓。各来源使用独立子账户；有手工仓位或账本不一致时阻止交易。未验证实盘前请保持关闭。</p></form></div>
+      <div class="panel"><div class="panel-heading"><h2>AI 网关连接</h2><button id="test-ai" class="button secondary">测试实际调用</button></div><div class="form-body"><dl id="ai-info"></dl><p id="ai-result" class="hint">模型凭据由本机私有配置提供，页面不回显。跟单执行依据明确的结构化计划，AI回答不会直接变成订单。</p></div></div>
+      <div class="panel"><div class="panel-heading"><h2>Codex 账号备用</h2><span id="ai-route-badge" class="badge">Claude 主用</span></div><div class="form-body"><p id="ai-route-state" class="notice"></p><p>Claude不可用时使用经官方登录授权的Codex账号；恢复后自动切回。登录和设置仅管理员可操作。</p><div class="inline-actions"><button id="codex-login" class="button primary">登录 ChatGPT / Codex 账号</button><button id="codex-status" class="button secondary">刷新授权状态</button></div><div id="codex-account" class="notice">尚未检查备用账号授权。</div><div id="codex-auth" class="hidden"><p>在官方页面输入一次性设备码：<strong id="codex-device-code"></strong></p><a id="codex-auth-link" class="button primary" target="_blank" rel="noopener noreferrer">打开 OpenAI 官方授权页面</a><p class="hint">验证码、账号密码及两步验证均在官方页面完成；设备码请勿转发。</p></div><div class="inline-actions"><label class="check"><input id="codex-enabled" type="checkbox">启用自动备用与恢复</label><button id="codex-save" class="button secondary">保存备用开关</button><button id="codex-test" class="button secondary">单独测试 Codex</button><button id="codex-logout" class="button secondary">退出备用账号</button></div><p id="codex-result" class="hint">备用调用使用该账号可用额度；授权过期或额度用尽时会显示失败，Claude恢复检测继续运行。</p></div></div></div></div>
+    </section>
+    <footer>QuantDinger · Telegram 跟单升级 <span>自动刷新 5 秒 / 交易记录持久化</span></footer>
+  </main>
+
+  <dialog id="message-dialog"><form method="dialog" class="dialog-header"><h2>粘贴频道消息验证</h2><button aria-label="关闭" class="icon-button">×</button></form><div class="dialog-body"><div class="form-grid"><label>消息来源<select id="message-source"></select></label><label>快捷示例<select id="sample"><option value="">选择附件格式（只预览）</option><option value="aoying">熬鹰：加仓与持仓快照</option><option value="sanma">三马哥：分批开空计划</option><option value="reduce">三马哥：ETH止盈50%</option><option value="fresh">按当前OKX价生成模拟验证消息</option></select></label></div><label>完整消息文字<textarea id="message-text" rows="9" placeholder="粘贴文字消息；单独图片暂不自动识别"></textarea></label><div class="inline-actions"><button id="preview-message" class="button secondary">解析预览（不下单）</button><label class="check"><input id="simulate-message" type="checkbox">将这条新消息用于本地模拟成交</label></div><div id="message-preview" class="notice">先预览解析内容，再决定是否保存。附件旧消息请保持模拟开关关闭。</div></div><div class="dialog-footer"><button id="save-message" class="button primary">保存为观察消息</button></div></dialog>
+  <dialog id="plan-dialog"><form method="dialog" class="dialog-header"><h2>查看 / 确认跟单计划</h2><button aria-label="关闭" class="icon-button">×</button></form><div class="dialog-body"><p id="plan-reason" class="notice"></p><details><summary>查看原始消息</summary><pre id="plan-raw"></pre></details><div class="form-grid"><label>动作<select id="plan-action"><option value="open">开仓</option><option value="add">加仓</option><option value="reduce">部分平仓</option><option value="close">全部平仓</option><option value="cancel">撤销挂单</option><option value="update">更新保护止损</option></select></label><label>OKX合约<input id="plan-symbol" placeholder="BTC-USDT-SWAP"></label><label>方向<select id="plan-side"><option value="short">做空</option><option value="long">做多</option></select></label><label>按剩余持仓平仓 / 加仓比例<input id="plan-fraction" type="number" min="0.000001" max="100" step="0.01"></label><label>保护止损价格<input id="plan-stop" type="number" min="0" step="any"></label><label class="check"><input id="plan-cancel" type="checkbox">先撤销本来源的挂单</label></div><h3>入场档位</h3><p class="hint">价格为空仅限明确的市价指令；保证金和杠杆仍受全局上限限制。</p><div id="plan-legs"></div><h3>止盈档位</h3><p class="hint">每档比例按触发时的剩余持仓计算；例如0.5代表平掉剩余的一半，1代表全部。</p><div id="plan-targets"></div></div><div class="dialog-footer"><span id="plan-mode" class="muted"></span><button id="approve-plan" class="button primary">确认参数并模拟执行</button></div></dialog>
+  <dialog id="source-dialog"><form method="dialog" class="dialog-header"><h2>新增监控来源</h2><button aria-label="关闭" class="icon-button">×</button></form><form id="source-form"><div class="dialog-body"><label>Telegram 窗口名称 / 显示名称<input id="source-title" required maxlength="160" placeholder="例如：三马哥VIP频道"></label><div class="inline-actions"><button type="button" id="source-search" class="button secondary">读取本人聊天并按名称搜索</button><span id="source-search-note" class="hint">未授权时可以先保存名称，接入后再绑定。</span></div><label>搜索结果（名称 + 唯一 ID）<select id="source-entity"><option value="">暂不绑定，仅添加来源名称</option></select></label><label>消息解析方式<select id="source-parser"><option value="auto">自动识别（实盘变动 / 中文策略）</option><option value="aoying">熬鹰实盘变动格式</option><option value="sanma">三马哥 / 通用中文策略格式</option></select></label><label class="check"><input id="source-enabled" type="checkbox">绑定后立即监听新消息</label><label class="check"><input id="source-paper" type="checkbox" checked>对明确有效的新消息自动模拟跟单</label><p class="notice">同名窗口请核对 ID。一个聊天只能添加一次；不明确的策略需人工确认，首次加载的旧消息只观察。</p></div><div class="dialog-footer"><button type="submit" class="button primary">添加此监控来源</button></div></form></dialog>
+  <div id="toast" role="status" class="hidden"></div>
+</body></html>

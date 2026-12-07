@@ -1,0 +1,44 @@
+# Add this file after docker-compose.follow.yml on Windows or Linux.
+services:
+  backend:
+    environment:
+      - AI_CODEX_FALLBACK_ENABLED=true
+      - CODEX_BRIDGE_URL=http://codex-bridge:8091
+      - CODEX_BRIDGE_TOKEN_FILE=/run/codex-bridge/token
+      - AI_PRIMARY_PROBE_SECONDS=60
+      - AI_PRIMARY_RECOVERY_SUCCESSES=2
+    volumes:
+      - codex_bridge_auth:/run/codex-bridge:ro
+    depends_on:
+      codex-bridge:
+        condition: service_started
+  codex-bridge:
+    image: quantdinger-codex-bridge:dev
+    build:
+      context: ./deploy/codex-bridge
+    container_name: quantdinger-codex-bridge
+    restart: unless-stopped
+    environment:
+      - CODEX_HOME=/codex-home
+      - CODEX_FALLBACK_MODEL=${CODEX_FALLBACK_MODEL:-}
+      - HTTP_PROXY=${CODEX_PROXY_URL:-}
+      - HTTPS_PROXY=${CODEX_PROXY_URL:-}
+      - http_proxy=${CODEX_PROXY_URL:-}
+      - https_proxy=${CODEX_PROXY_URL:-}
+      - ALL_PROXY=
+      - all_proxy=
+      - NO_PROXY=localhost,127.0.0.1
+      - no_proxy=localhost,127.0.0.1
+    volumes:
+      - codex_home:/codex-home
+      - codex_bridge_auth:/run/codex-bridge
+    networks:
+      - quantdinger-network
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    pids_limit: 128
+volumes:
+  codex_home:
+  codex_bridge_auth:

@@ -86,3 +86,12 @@ QuantDinger-Vue-src/src/locales/lang/*.bak
 # Docker
 # ========================
 docker-compose.override.yml
+
+# Local tooling, screenshots in progress, Telegram sessions and private runtime data.
+.codegraph/
+.playwright-mcp/
+output/
+*.session
+*.session-journal
+backend_api_python/data/follow-trading*
+backend_api_python/data/follow-private/

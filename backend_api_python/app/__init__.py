@@ -396,6 +396,9 @@ def create_app(config_name='default'):
         except Exception:
             pass
         restore_running_strategies()
+        # 恢复Telegram监听和模拟账本；独立领导进程避免重复跟单。
+        from app.services.follow_trading.runtime import start_follow_worker
+        start_follow_worker()
     
     return app
 

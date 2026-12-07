@@ -235,7 +235,9 @@ class LLMService:
                 elif response.status_code == 404:
                     error_msg += ". 可能原因：模型不可用或账户隐私/数据策略限制。请检查 https://openrouter.ai/settings/privacy"
 
-            raise ValueError(error_msg)
+            error = ValueError(error_msg)
+            error.status_code = response.status_code
+            raise error
         
         result = response.json()
         if "choices" in result and len(result["choices"]) > 0:
@@ -365,7 +367,22 @@ class LLMService:
         
         return prefix_to_provider.get(prefix)
 
-    def call_llm_api(self, messages: list, model: str = None, temperature: float = 0.7, 
+    def call_llm_api(self, messages: list, model: str = None, temperature: float = 0.7,
+                     use_fallback: bool = True, provider: LLMProvider = None,
+                     use_json_mode: bool = True, try_alternative_providers: bool = True) -> str:
+        """主模型故障时经官方Codex备用通道调用，恢复后自动切回。@author wuyc"""
+        from app.services.ai_failover import get_router, is_primary, bridge_request
+        if is_primary(self, model, provider):
+            router = get_router()
+            return router.call(
+                lambda: self._call_llm_api_direct(messages, model, temperature, False, provider,
+                                                  use_json_mode, False),
+                lambda: bridge_request('/infer', {'messages': messages, 'json_mode': use_json_mode},
+                                       timeout=190)['answer'])
+        return self._call_llm_api_direct(messages, model, temperature, use_fallback, provider,
+                                         use_json_mode, try_alternative_providers)
+
+    def _call_llm_api_direct(self, messages: list, model: str = None, temperature: float = 0.7,
                      use_fallback: bool = True, provider: LLMProvider = None,
                      use_json_mode: bool = True, try_alternative_providers: bool = True) -> str:
         """
@@ -450,6 +467,8 @@ class LLMService:
         
         config = load_addon_config()
         timeout = int(config.get(p.value, {}).get('timeout', 120))
+        if p == LLMProvider.CUSTOM and model == 'claude-opus-4-8' and os.getenv('AI_CODEX_FALLBACK_ENABLED', 'false').lower() == 'true':
+            timeout = min(timeout, 30)
         
         # Build model candidates
         models_to_try = [model]
