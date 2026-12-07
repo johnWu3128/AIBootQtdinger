@@ -1,0 +1,100 @@
+# 日本/美国独立部署；仅发布网页端口，数据库和AI桥接仅容器内可达。@author wuyc
+name: quantdinger
+services:
+  postgres:
+    image: docker.io/library/postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: quantdinger
+      POSTGRES_USER: quantdinger
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?required}
+      TZ: Asia/Shanghai
+    command: [postgres, -c, max_connections=60, -c, shared_buffers=64MB]
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro
+    healthcheck:
+      test: [CMD-SHELL, pg_isready -U quantdinger -d quantdinger]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  redis:
+    image: docker.io/library/redis:7-alpine
+    restart: unless-stopped
+    command: [redis-server, --maxmemory, 64mb, --maxmemory-policy, allkeys-lru]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 10s
+      timeout: 5s
+      retries: 6
+  backend:
+    image: localhost/quantdinger-follow-backend:${RELEASE_TAG:?required}
+    restart: unless-stopped
+    environment:
+      DATABASE_URL: postgresql://quantdinger:${POSTGRES_PASSWORD}@postgres:5432/quantdinger
+      DB_TYPE: postgresql
+      REDIS_HOST: redis
+      CACHE_ENABLED: 'true'
+      TZ: Asia/Shanghai
+      GUNICORN_WORKERS: '1'
+      GUNICORN_THREADS: '4'
+      DB_POOL_MIN: '2'
+      DB_POOL_MAX: '12'
+      MARKET_EXECUTOR_WORKERS: '2'
+      ALLOW_LOCAL_DESKTOP_BROKERS: 'false'
+      FOLLOW_DB_PATH: /app/data/follow-trading.sqlite3
+      FOLLOW_ALLOW_LIVE_TRADING: 'false'
+      AI_CODEX_FALLBACK_ENABLED: 'true'
+      CODEX_BRIDGE_URL: http://codex-bridge:8091
+      CODEX_BRIDGE_TOKEN_FILE: /run/codex-bridge/token
+      AI_PRIMARY_PROBE_SECONDS: '60'
+      AI_PRIMARY_RECOVERY_SUCCESSES: '2'
+    volumes:
+      - ./backend.env:/app/.env
+      - backend_data:/app/data
+      - backend_logs:/app/logs
+      - codex_bridge_auth:/run/codex-bridge:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      codex-bridge:
+        condition: service_started
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost:5000/api/health]
+      interval: 30s
+      timeout: 10s
+      retries: 4
+  frontend:
+    image: localhost/quantdinger-follow-frontend:${RELEASE_TAG:?required}
+    restart: unless-stopped
+    ports:
+      - '${FRONTEND_BIND:-0.0.0.0}:${FRONTEND_PORT:-8888}:80'
+    environment:
+      BACKEND_URL: http://backend:5000
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: [CMD, curl, -fsS, http://localhost/health]
+      interval: 30s
+      timeout: 5s
+      retries: 4
+  codex-bridge:
+    image: localhost/quantdinger-codex-bridge:${RELEASE_TAG:?required}
+    restart: unless-stopped
+    environment:
+      CODEX_HOME: /codex-home
+    volumes:
+      - codex_home:/codex-home
+      - codex_bridge_auth:/run/codex-bridge
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 128
+volumes:
+  postgres_data:
+  backend_data:
+  backend_logs:
+  codex_home:
+  codex_bridge_auth:
