@@ -315,6 +315,15 @@ class FollowTests(unittest.TestCase):
         months=self.engine.state(1,'month')['statistics']
         self.assertEqual(months[0]['closed'],2)
         self.assertEqual(months[0]['win_rate'],0)
+        # 亏损必须计入分母，日周月金额汇总保持一致。@author wuyc
+        self.assertEqual(months[0]['losses'], 2)
+        self.assertEqual(months[0]['loss_pnl'], -2)
+        for period in ('day', 'week', 'month'):
+            rows = self.engine.state(1, period)['statistics']
+            self.assertEqual(sum(row['closed'] for row in rows), 3)
+            self.assertEqual(sum(row['losses'] for row in rows), 2)
+            self.assertEqual(sum(row['profit_pnl'] for row in rows), 1)
+            self.assertEqual(sum(row['loss_pnl'] for row in rows), -2)
 
     def test_live_disabled_cannot_submit(self):
         with patch.dict(os.environ, {'FOLLOW_ALLOW_LIVE_TRADING':'false'}):

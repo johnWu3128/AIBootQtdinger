@@ -79,18 +79,18 @@
   }
   function render() {
     const current = data.settings, wallets = data.wallets;
-    const total = data.statistics.reduce((a,s) => ({closed:a.closed+s.closed,wins:a.wins+s.wins,pnl:a.pnl+s.net_pnl}), {closed:0,wins:0,pnl:0});
+    const total = data.statistics.reduce((a,s) => ({closed:a.closed+s.closed,wins:a.wins+s.wins,losses:a.losses+s.losses,flat:a.flat+s.flat,lossPnl:a.lossPnl+s.loss_pnl,pnl:a.pnl+s.net_pnl}), {closed:0,wins:0,losses:0,flat:0,lossPnl:0,pnl:0});
     const metric = (label, value, sub) => `<div class="metric"><div class="label">${esc(label)}</div><div class="value">${value}</div><div class="sub">${esc(sub)}</div></div>`;
     $('metrics').innerHTML = metric(mode === 'paper' ? '模拟总权益 · USDT' : '分配资金权益 · USDT', wallets.length ? money(wallets.reduce((n,w)=>n+w.equity,0)) : '—', '各来源分别记账，不共享资金') +
-      metric('已完成的完整交易', String(total.closed), '部分平仓不重复计数') + metric('已平仓净胜率', total.closed ? (total.wins/total.closed*100).toFixed(1)+'%' : '—', `净盈利 ${total.wins} 笔 / 已平仓 ${total.closed} 笔`) +
-      metric('已平仓净盈亏 · USDT', pnl(total.pnl), `${mode === 'paper' ? '本地模拟' : '正式账户'} · 按完整交易汇总`);
+      metric('已完成的完整交易', String(total.closed), '部分平仓不重复计数') + metric('已平仓净胜率', total.closed ? (total.wins/total.closed*100).toFixed(1)+'%' : '—', `盈利 ${total.wins} 笔 / 亏损 ${total.losses} 笔 / 保本 ${total.flat} 笔；共 ${total.closed} 笔`) +
+      metric('已平仓净盈亏 · USDT', pnl(total.pnl), `累计净亏损 ${money(total.lossPnl)} USDT；亏损单全部计入胜率`);
     $('pause').textContent = current.paused ? '恢复新单' : '暂停新单';
     $('global-notice').textContent = current.paused ? '新开仓已暂停。已有模拟持仓的保护性止损和已有实盘订单核对继续运行。' : mode === 'paper' ?
       '本地模拟使用 OKX 实时报价，不会向交易所提交订单。每位信号来源单独分配本金、单独统计。' :
       '正式账户：只有服务器、实盘总开关及本频道开关全部开启才执行。提交成功不代表成交；交易所保护单或手工交易造成仓位不一致时停止跟随并提示核对。';
     $('global-notice').classList.toggle('danger', mode === 'live');
     $('sources').innerHTML = data.channels.map((c,i) => {
-      const complete = data.statistics.filter(s=>s.source_id===c.id).reduce((a,s)=>({closed:a.closed+s.closed,wins:a.wins+s.wins}),{closed:0,wins:0});
+      const complete = data.statistics.filter(s=>s.source_id===c.id).reduce((a,s)=>({closed:a.closed+s.closed,wins:a.wins+s.wins,losses:a.losses+s.losses,flat:a.flat+s.flat}),{closed:0,wins:0,losses:0,flat:0});
       const recent = data.signals.filter(s=>s.source_id===c.id);
       return `<article class="source-card"><div class="source-title"><div class="avatar">${esc(c.parser==='aoying'?'熬':'三')}</div><div><h3>${esc(c.title)}</h3><p class="hint">${c.entity_id ? '频道ID '+esc(c.entity_id) : '尚未绑定频道ID'}</p></div><span class="badge source-status ${c.enabled?'good':''}">${c.enabled?'监听中':'未启用监听'}</span></div><div class="source-meta"><span>待确认 <strong>${recent.filter(s=>s.status==='review').length}</strong></span><span>完整平仓 <strong>${complete.closed}</strong></span><span>净胜率 <strong>${complete.closed?(complete.wins/complete.closed*100).toFixed(1)+'%':'—'}</strong></span><span>${c.auto_paper?'模拟自动跟随':'仅观察'}</span></div></article>`;
     }).join('');
@@ -123,8 +123,8 @@
   function renderStats() {
     $('stats-title').textContent = {day:'每日统计',week:'每周统计（周一开始）',month:'每月统计'}[period];
     $('stats-zone').textContent = `统计时区 ${data.settings.stats_timezone} / ${mode==='paper'?'本地模拟':'正式账户'}`;
-    $('statistics').innerHTML = table(['来源','统计周期','完整平仓','盈利 / 亏损 / 保本','净胜率','净盈亏（含开平手续费）','手续费'],data.statistics.map(s=>[
-      esc(sourceName(s.source_id)),esc(s.period),String(s.closed),`${s.wins} / ${s.losses} / ${s.flat}`,`${s.win_rate.toFixed(2)}%`,pnl(s.net_pnl),money(s.fees)
+    $('statistics').innerHTML = table(['来源','统计周期','完整平仓','盈利 / 亏损 / 保本','净胜率','净盈利合计','净亏损合计','净盈亏（含开平手续费）','手续费'],data.statistics.map(s=>[
+      esc(sourceName(s.source_id)),esc(s.period),String(s.closed),`${s.wins} / ${s.losses} / ${s.flat}`,`${s.win_rate.toFixed(2)}%`,pnl(s.profit_pnl),pnl(s.loss_pnl),pnl(s.net_pnl),money(s.fees)
     ]),'暂无完整平仓，胜率暂不计算');
   }
   function renderTelegram(tg) {

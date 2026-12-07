@@ -473,7 +473,8 @@ class FollowEngine:
                       'fills': self.store.list(db, user_id, 'fill', mode=mode, limit=200)}
             cycles = self.store.list(db, user_id, 'cycle', mode=mode, limit=100000)
         zone = ZoneInfo(settings['stats_timezone'])
-        rows = defaultdict(lambda: {'closed': 0, 'wins': 0, 'losses': 0, 'flat': 0, 'net_pnl': 0.0, 'fees': 0.0})
+        rows = defaultdict(lambda: {'closed': 0, 'wins': 0, 'losses': 0, 'flat': 0, 'net_pnl': 0.0,
+                                    'profit_pnl': 0.0, 'loss_pnl': 0.0, 'fees': 0.0})
         for cycle in cycles:
             dt = datetime.fromtimestamp(cycle['closed_at'], zone)
             bucket = dt.strftime('%Y-%m-%d') if period == 'day' else dt.strftime('%Y-%m') if period == 'month' else \
@@ -482,6 +483,9 @@ class FollowEngine:
             row['closed'] += 1
             row[{'win': 'wins', 'loss': 'losses', 'flat': 'flat'}[cycle['outcome']]] += 1
             row['net_pnl'] += cycle['net_pnl']
+            # 分开累计净盈利及净亏损，手续费后亏损也计入败单。@author wuyc
+            row['profit_pnl'] += max(0, cycle['net_pnl'])
+            row['loss_pnl'] += min(0, cycle['net_pnl'])
             row['fees'] += cycle['fees']
         result['statistics'] = [{'source_id': key[0], 'period': key[1], **value,
                                  'win_rate': value['wins'] / value['closed'] * 100}
