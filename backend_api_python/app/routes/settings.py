@@ -1468,20 +1468,19 @@ def get_public_config():
     })
 
 
-# Default brand values. Used when the matching ENV var is empty or absent so a
-# fresh install still ships with sane copy / links instead of blanks.
+# 自有品牌默认值；未配置联系渠道时不回退到原项目账号。@author wuyc
 _BRAND_DEFAULTS = {
-    'app_name': 'QuantDinger',
-    'copyright': '© 2025-2026 QuantDinger. All rights reserved.',
-    'contact_email': 'brokermr810@gmail.com',
-    'contact_support_url': 'https://t.me/quantdinger',
-    'contact_feature_request_url': 'https://github.com/brokermr810/QuantDinger/issues',
-    'contact_live_chat_url': 'https://t.me/quantdinger',
-    'social_github': 'https://github.com/brokermr810/QuantDinger',
-    'social_x': 'https://x.com/quantdinger_en',
-    'social_discord': 'https://discord.com/invite/tyx5B6TChr',
-    'social_telegram': 'https://t.me/quantdinger',
-    'social_youtube': 'https://youtube.com/@quantdinger',
+    'app_name': '澄策 ClearSignal',
+    'copyright': '© 2026 澄策 ClearSignal',
+    'contact_email': '',
+    'contact_support_url': '',
+    'contact_feature_request_url': '',
+    'contact_live_chat_url': '',
+    'social_github': '',
+    'social_x': '',
+    'social_discord': '',
+    'social_telegram': '',
+    'social_youtube': '',
 }
 
 
@@ -1504,8 +1503,7 @@ def get_brand_config():
     label entirely from backend ENV vars so operators can rebrand a deployment
     by editing ``.env`` (or the Settings page) — no frontend rebuild required.
 
-    Empty ENV values fall back to the bundled QuantDinger defaults so a fresh
-    install still ships with working links instead of blanks.
+    未配置的联系渠道留空，品牌资源使用本站默认标识。@author wuyc
     """
     social_specs = [
         ('GitHub', 'github', 'BRAND_SOCIAL_GITHUB', 'social_github'),
@@ -1528,10 +1526,10 @@ def get_brand_config():
             'app_version': APP_VERSION,
             'copyright': _brand_env('BRAND_COPYRIGHT', 'copyright'),
             'logos': {
-                'light': _brand_env('BRAND_LOGO_LIGHT_URL'),
-                'dark': _brand_env('BRAND_LOGO_DARK_URL'),
-                'collapsed': _brand_env('BRAND_LOGO_COLLAPSED_URL'),
-                'favicon': _brand_env('BRAND_FAVICON_URL'),
+                'light': (_brand_env('BRAND_LOGO_LIGHT_URL') or '/api/follow-trading/assets/brand-logo.svg'),
+                'dark': (_brand_env('BRAND_LOGO_DARK_URL') or '/api/follow-trading/assets/brand-logo.svg'),
+                'collapsed': (_brand_env('BRAND_LOGO_COLLAPSED_URL') or '/api/follow-trading/assets/brand-mark.svg'),
+                'favicon': (_brand_env('BRAND_FAVICON_URL') or '/api/follow-trading/assets/brand-mark.svg'),
             },
             'contact': {
                 'email': _brand_env('BRAND_CONTACT_EMAIL', 'contact_email'),

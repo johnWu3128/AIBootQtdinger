@@ -64,7 +64,7 @@ def workbench():
 @follow_bp.route('/assets/<path:name>')
 def asset(name):
     """提供工作台资源；不暴露账本目录。"""
-    if name not in ('app.js', 'app.css', 'nav.js'):
+    if name not in ('app.js', 'app.css', 'nav.js', 'brand-logo.svg', 'brand-mark.svg'):
         return '', 404
     response = send_from_directory(WEB, name)
     response.headers['Cache-Control'] = 'no-cache'

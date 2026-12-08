@@ -2,14 +2,14 @@
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Telegram 跟单工作台 · QuantDinger</title>
+  <link rel="icon" href="/api/follow-trading/assets/brand-mark.svg"><title>Telegram 跟单工作台 · 澄策 ClearSignal</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23087f8c'/%3E%3Ctext x='8' y='29' font-size='29' fill='white'%3EQ%3C/text%3E%3C/svg%3E">
   <link rel="stylesheet" href="../assets/app.css">
   <script defer src="../assets/app.js"></script>
 </head>
 <body>
   <aside class="sidebar">
-    <a class="brand" href="/#/dashboard"><span class="brand-icon">Q</span><span>QuantDinger<small>TELEGRAM COPY TRADING</small></span></a>
+    <a class="brand" href="/#/dashboard"><img class="brand-icon" src="/api/follow-trading/assets/brand-mark.svg" alt="澄策标识"><span>澄策 ClearSignal<small>TELEGRAM COPY TRADING</small></span></a>
     <div class="nav-label">跟单工作台</div>
     <nav id="nav" aria-label="功能导航">
       <button class="active" data-tab="signals"><span>◈</span>信号总览</button>
@@ -71,7 +71,7 @@
       <div class="panel"><div class="panel-heading"><h2>AI 网关连接</h2><button id="test-ai" class="button secondary">测试实际调用</button></div><div class="form-body"><dl id="ai-info"></dl><p id="ai-result" class="hint">模型凭据由本机私有配置提供，页面不回显。跟单执行依据明确的结构化计划，AI回答不会直接变成订单。</p></div></div>
       <div class="panel"><div class="panel-heading"><h2>Codex 账号备用</h2><span id="ai-route-badge" class="badge">Claude 主用</span></div><div class="form-body"><p id="ai-route-state" class="notice"></p><p>Claude不可用时使用经官方登录授权的Codex账号；恢复后自动切回。登录和设置仅管理员可操作。</p><div class="inline-actions"><button id="codex-login" class="button primary">登录 ChatGPT / Codex 账号</button><button id="codex-status" class="button secondary">刷新授权状态</button></div><div id="codex-account" class="notice">尚未检查备用账号授权。</div><div id="codex-auth" class="hidden"><p>在官方页面输入一次性设备码：<strong id="codex-device-code"></strong></p><a id="codex-auth-link" class="button primary" target="_blank" rel="noopener noreferrer">打开 OpenAI 官方授权页面</a><p class="hint">验证码、账号密码及两步验证均在官方页面完成；设备码请勿转发。</p></div><div class="inline-actions"><label class="check"><input id="codex-enabled" type="checkbox">启用自动备用与恢复</label><button id="codex-save" class="button secondary">保存备用开关</button><button id="codex-test" class="button secondary">单独测试 Codex</button><button id="codex-logout" class="button secondary">退出备用账号</button></div><p id="codex-result" class="hint">备用调用使用该账号可用额度；授权过期或额度用尽时会显示失败，Claude恢复检测继续运行。</p></div></div></div></div>
     </section>
-    <footer>QuantDinger · Telegram 跟单升级 <span>自动刷新 5 秒 / 交易记录持久化</span></footer>
+    <footer>澄策 ClearSignal · Telegram 跟单升级 <span>自动刷新 5 秒 / 交易记录持久化</span></footer>
   </main>
 
   <dialog id="message-dialog"><form method="dialog" class="dialog-header"><h2>粘贴频道消息验证</h2><button aria-label="关闭" class="icon-button">×</button></form><div class="dialog-body"><div class="form-grid"><label>消息来源<select id="message-source"></select></label><label>快捷示例<select id="sample"><option value="">选择附件格式（只预览）</option><option value="aoying">熬鹰：加仓与持仓快照</option><option value="sanma">三马哥：分批开空计划</option><option value="reduce">三马哥：ETH止盈50%</option><option value="fresh">按当前OKX价生成模拟验证消息</option></select></label></div><label>完整消息文字<textarea id="message-text" rows="9" placeholder="粘贴文字消息；单独图片暂不自动识别"></textarea></label><div class="inline-actions"><button id="preview-message" class="button secondary">解析预览（不下单）</button><label class="check"><input id="simulate-message" type="checkbox">将这条新消息用于本地模拟成交</label></div><div id="message-preview" class="notice">先预览解析内容，再决定是否保存。附件旧消息请保持模拟开关关闭。</div></div><div class="dialog-footer"><button id="save-message" class="button primary">保存为观察消息</button></div></dialog>

@@ -1,0 +1,6 @@
+# 已构建版本上的品牌资源增量镜像，避免重新下载不变的依赖。@author wuyc
+ARG BACKEND_BASE=localhost/quantdinger-follow-backend:311fac3
+FROM ${BACKEND_BASE}
+COPY app/routes/settings.py /app/app/routes/settings.py
+COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
+COPY app/static/follow-trading/ /app/app/static/follow-trading/
