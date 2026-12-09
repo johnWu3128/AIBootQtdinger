@@ -5,6 +5,7 @@ import os
 import random
 import string
 import smtplib
+from html import escape
 from email.mime.text import MIMEText
 from email.mime.multipart import MIMEMultipart
 from datetime import datetime, timedelta
@@ -293,32 +294,36 @@ class EmailService:
             return False, code_or_msg
         
         code = code_or_msg
+
+        # 邮件与网站共用品牌配置，正文转义后再嵌入HTML。@author wuyc
+        brand_name = (os.getenv('BRAND_APP_NAME', '').strip() or '澄策 · ClearSignal').replace('\r', ' ').replace('\n', ' ')
+        brand_html = escape(brand_name)
         
         # Prepare email content based on type
         if code_type == 'register':
-            subject = 'QuantDinger - Verification Code for Registration'
+            subject = f'{brand_name} - Verification Code for Registration'
             action_text = 'complete your registration'
         elif code_type == 'login':
-            subject = 'QuantDinger - Quick Login Verification Code'
+            subject = f'{brand_name} - Quick Login Verification Code'
             action_text = 'log in to your account'
         elif code_type == 'reset_password':
-            subject = 'QuantDinger - Password Reset Verification Code'
+            subject = f'{brand_name} - Password Reset Verification Code'
             action_text = 'reset your password'
         elif code_type == 'change_password':
-            subject = 'QuantDinger - Verification Code for Password Change'
+            subject = f'{brand_name} - Verification Code for Password Change'
             action_text = 'change your password'
         elif code_type == 'change_email':
-            subject = 'QuantDinger - Verification Code for Email Change'
+            subject = f'{brand_name} - Verification Code for Email Change'
             action_text = 'change your email address'
         else:
-            subject = 'QuantDinger - Verification Code'
+            subject = f'{brand_name} - Verification Code'
             action_text = 'complete the verification'
         
         html_body = f"""
         <div style="font-family: Arial, sans-serif; max-width: 600px; margin: 0 auto; padding: 20px;">
             <div style="text-align: center; margin-bottom: 30px;">
-                <h1 style="color: #1890ff; margin: 0;">QuantDinger</h1>
-                <p style="color: #666; margin-top: 5px;">AI-Driven Quantitative Insights</p>
+                <h1 style="color: #1890ff; margin: 0;">{brand_html}</h1>
+                <p style="color: #666; margin-top: 5px;">让策略清晰可见</p>
             </div>
             
             <div style="background: #f5f5f5; border-radius: 8px; padding: 30px; text-align: center;">
@@ -341,7 +346,7 @@ class EmailService:
             </div>
             
             <div style="text-align: center; margin-top: 30px; color: #999; font-size: 12px;">
-                <p>&copy; QuantDinger. All rights reserved.</p>
+                <p>&copy; {brand_html}. All rights reserved.</p>
             </div>
         </div>
         """
