@@ -1,0 +1,2 @@
+# 只需安装Python库，使用本机Chrome/Edge，无需下载另一套浏览器。@author wuyc
+playwright>=1.50,<2

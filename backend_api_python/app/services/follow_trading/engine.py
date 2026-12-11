@@ -114,6 +114,10 @@ class FollowEngine:
                     channel[key] = data[key]
             if channel['enabled'] and not channel['entity_id']:
                 raise ValueError('请先绑定真实Telegram频道ID')
+            if channel['enabled']:
+                web_binding = self.store.get(db, user_id, f"web_binding:{user_id}:{channel.get('id', '')}")
+                if web_binding and web_binding.get('enabled'):
+                    raise ValueError('该来源已启用网页版采集，请先停用，避免两条链路重复跟单')
             if channel.get('auto_live') and not self.store.settings(db, user_id)['live_enabled']:
                 raise ValueError('请先完成实盘配置并显式开启实盘总开关')
             if channel.get('auto_live'):
@@ -199,6 +203,8 @@ class FollowEngine:
             settings = self.store.settings(db, user_id)
             if not signal:
                 raise ValueError('信号不存在')
+            if mode == 'live' and signal.get('origin') == 'telegram_web':
+                raise ValueError('网页版采集目前仅支持模拟跟单，不能提交实盘订单')
             if settings['paused'] or not settings[mode + '_enabled']:
                 raise ValueError('跟单已暂停或当前运行方式未启用')
             if signal['historical'] or time.time() - signal['message_time'] > settings['signal_ttl_seconds']:
@@ -472,6 +478,14 @@ class FollowEngine:
                       'wallets': self.store.list(db, user_id, 'wallet', mode=mode),
                       'fills': self.store.list(db, user_id, 'fill', mode=mode, limit=200)}
             cycles = self.store.list(db, user_id, 'cycle', mode=mode, limit=100000)
+        # 历史消息仅提供最新解析预览，不改原账本、确认计划或触发补单。@author wuyc
+        from .parser import PARSER_VERSION
+        channels = {c['id']: c for c in result['channels']}
+        for signal in result['signals']:
+            if (signal['status'] == 'historical' and not signal.get('approved_plan')
+                    and signal.get('parsed', {}).get('version', 1) < PARSER_VERSION):
+                channel = channels.get(signal['source_id'], {})
+                signal['parsed_preview'] = parse_message(signal['text'], channel.get('parser', 'auto'))
         zone = ZoneInfo(settings['stats_timezone'])
         rows = defaultdict(lambda: {'closed': 0, 'wins': 0, 'losses': 0, 'flat': 0, 'net_pnl': 0.0,
                                     'profit_pnl': 0.0, 'loss_pnl': 0.0, 'fees': 0.0})

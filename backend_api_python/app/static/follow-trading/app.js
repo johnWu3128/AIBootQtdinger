@@ -92,9 +92,10 @@
     $('sources').innerHTML = data.channels.map((c,i) => {
       const complete = data.statistics.filter(s=>s.source_id===c.id).reduce((a,s)=>({closed:a.closed+s.closed,wins:a.wins+s.wins,losses:a.losses+s.losses,flat:a.flat+s.flat}),{closed:0,wins:0,losses:0,flat:0});
       const recent = data.signals.filter(s=>s.source_id===c.id);
-      return `<article class="source-card"><div class="source-title"><div class="avatar">${esc(c.parser==='aoying'?'熬':'三')}</div><div><h3>${esc(c.title)}</h3><p class="hint">${c.entity_id ? '频道ID '+esc(c.entity_id) : '尚未绑定频道ID'}</p></div><span class="badge source-status ${c.enabled?'good':''}">${c.enabled?'监听中':'未启用监听'}</span></div><div class="source-meta"><span>待确认 <strong>${recent.filter(s=>s.status==='review').length}</strong></span><span>完整平仓 <strong>${complete.closed}</strong></span><span>净胜率 <strong>${complete.closed?(complete.wins/complete.closed*100).toFixed(1)+'%':'—'}</strong></span><span>${c.auto_paper?'模拟自动跟随':'仅观察'}</span></div></article>`;
+      const web = data.web_collector?.bindings.find(b=>b.source_id===c.id&&b.enabled), enabled=c.enabled||!!web;
+      return `<article class="source-card"><div class="source-title"><div class="avatar">${esc(c.parser==='aoying'?'熬':'三')}</div><div><h3>${esc(c.title)}</h3><p class="hint">${web?'网页版聊天 '+esc(web.peer):c.entity_id?'频道ID '+esc(c.entity_id):'尚未绑定聊天'}</p></div><span class="badge source-status ${enabled?'good':''}">${web?'网页版已启用':c.enabled?'API监听中':'未启用监听'}</span></div><div class="source-meta"><span>待确认 <strong>${recent.filter(s=>s.status==='review').length}</strong></span><span>完整平仓 <strong>${complete.closed}</strong></span><span>净胜率 <strong>${complete.closed?(complete.wins/complete.closed*100).toFixed(1)+'%':'—'}</strong></span><span>${(web?web.auto_paper:c.auto_paper)?'模拟自动跟随':'仅观察'}</span></div></article>`;
     }).join('');
-    renderSignals(); renderPositions(); renderOrders(); renderStats(); renderTelegram(data.telegram);
+    renderSignals(); renderPositions(); renderOrders(); renderStats(); renderTelegram(data.telegram); renderWebCollector();
     if (!formsReady) { fillForms(); formsReady = true; }
   }
   function renderSignals() {
@@ -129,7 +130,7 @@
   }
   function renderTelegram(tg) {
     const names={not_configured:'未配置',disconnected:'未连接',waiting_qr:'等待扫码',password_required:'等待两步验证',authorized:'已授权',error:'连接待检查'};
-    $('telegram-mini').textContent = 'Telegram '+(names[tg.state]||tg.state);
+    $('telegram-mini').textContent = browserInfo?.state==='authorized' ? 'Telegram 网页版已登录' : 'Telegram API '+(names[tg.state]||tg.state);
     $('telegram-state').textContent = names[tg.state]||tg.state;
     $('telegram-state').className = 'badge '+(tg.state==='authorized'?'good':'');
     $('tg-message').textContent = tg.message+(tg.account ? ' · '+(tg.account.display_name||tg.account.username) : '');
@@ -153,7 +154,7 @@
     $('ai-route-badge').textContent=route.active==='codex'?'Codex 备用中':'Claude 主用';
     $('ai-route-state').textContent=`自动备用${route.enabled?'已启用':'已关闭'}。${route.active==='codex'?`每${route.probe_seconds}秒检测Claude，连续成功${route.recovery_successes}/${route.recovery_required}次后切回。`:'Claude可用时优先使用主模型。'}${route.last_failure||''}${route.last_codex_error||''}`;
     if(!codexEnabledTouched)$('codex-enabled').checked=!!route.enabled;
-    $('channel-forms').innerHTML=data.channels.map(c=>`<form class="channel-form" data-channel="${esc(c.id)}"><h3>${esc(c.title)}</h3><div class="form-grid"><label>显示名称<input name="title" maxlength="160" value="${esc(c.title)}" required></label><label>解析方式<select name="parser">${[['auto','自动识别'],['aoying','熬鹰实盘变动'],['sanma','通用中文策略']].map(([v,t])=>`<option value="${v}" ${c.parser===v?'selected':''}>${t}</option>`).join('')}</select></label><label>绑定本人聊天<select name="entity_id" ${c.entity_id?'disabled':''}><option value="">${c.entity_id?'当前ID '+esc(c.entity_id):'请先读取聊天列表'}</option>${dialogs.map(d=>`<option value="${esc(d.id)}" ${String(d.id)===String(c.entity_id)?'selected':''}>${esc(d.title)}（${esc(d.id)}）</option>`).join('')}</select></label><label>实盘专用账户<select name="credential_id">${credentialOptions(c.credential_id)}</select></label></div><div class="channel-options"><label class="check"><input type="checkbox" name="enabled" ${c.enabled?'checked':''}>监听新消息</label><label class="check"><input type="checkbox" name="auto_paper" ${c.auto_paper?'checked':''}>自动模拟跟单</label><label class="check"><input type="checkbox" name="auto_live" ${c.auto_live?'checked':''} ${!data.live_allowed?'disabled':''}>自动实盘跟单</label></div><button class="button secondary" type="submit">保存此来源</button><p class="hint">${c.last_poll?'最近读取 '+esc(when(c.last_poll)):'绑定并启用后开始接收新消息。'}</p></form>`).join('');
+    $('channel-forms').innerHTML=data.channels.map(c=>`<form class="channel-form" data-channel="${esc(c.id)}"><h3>${esc(c.title)}</h3><div class="form-grid"><label>显示名称<input name="title" maxlength="160" value="${esc(c.title)}" required></label><label>解析方式<select name="parser">${[['auto','自动识别'],['aoying','熬鹰实盘变动'],['sanma','通用中文策略']].map(([v,t])=>`<option value="${v}" ${c.parser===v?'selected':''}>${t}</option>`).join('')}</select></label><label>绑定本人聊天<select name="entity_id" ${c.entity_id?'disabled':''}><option value="">${c.entity_id?'当前ID '+esc(c.entity_id):'请先读取聊天列表'}</option>${dialogs.map(d=>`<option value="${esc(d.id)}" ${String(d.id)===String(c.entity_id)?'selected':''}>${esc(d.title)}（${esc(d.id)}）</option>`).join('')}</select></label><label>实盘专用账户<select name="credential_id">${credentialOptions(c.credential_id)}</select></label></div><div class="channel-options"><label class="check"><input type="checkbox" name="enabled" ${c.enabled?'checked':''}>API方式监听新消息</label><label class="check"><input type="checkbox" name="auto_paper" ${c.auto_paper?'checked':''}>自动模拟跟单</label><label class="check"><input type="checkbox" name="auto_live" ${c.auto_live?'checked':''} ${!data.live_allowed?'disabled':''}>自动实盘跟单</label></div><button class="button secondary" type="submit">保存此来源</button><p class="hint">${c.last_poll?'最近读取 '+esc(when(c.last_poll)):'绑定并启用后开始接收新消息。'}</p></form>`).join('');
     $('message-source').innerHTML=data.channels.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');
   }
   $('settings-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{const out={};for(const el of e.currentTarget.elements){if(el.name)out[el.name]=el.type==='checkbox'?el.checked:el.name==='stats_timezone'?el.value:Number(el.value);}await api('/settings',out);formsReady=false;await refresh();toast('模拟与风控设置已保存，已有本金和历史未改写');});});
@@ -166,26 +167,85 @@
   $('load-dialogs').addEventListener('click',()=>action(async()=>{dialogs=await api('/telegram/dialogs');formsReady=false;await refresh();toast(`已读取 ${dialogs.length} 个本人频道/群组`);}));
   $('test-ai').addEventListener('click',()=>action(async()=>{$('test-ai').disabled=true;$('ai-result').textContent='正在进行真实模型调用…';try{const result=await api('/ai/test',{});$('ai-result').textContent=`调用成功 · ${result.actual_provider==='codex'?'Codex账号备用':result.model} · ${result.answer}`;await refresh();}finally{$('test-ai').disabled=false;}}));
   $('open-message').addEventListener('click',()=>{$('message-dialog').showModal();});
+  $('web-paste').addEventListener('click',()=>{$('message-dialog').showModal();});
+  let browserActive = false, browserBusy = false, browserInfo = null;
+  /** 只读取本人本站浏览器的二维码状态，登录完成立即清除图像。@author wuyc */
+  async function refreshBrowser() {
+    if (browserBusy || !token()) return;
+    browserBusy = true;
+    try {
+      const info = await api('/web-browser');
+      browserInfo = info;
+      browserActive = !['unavailable','idle','paused','error'].includes(info.state);
+      $('browser-state').textContent = info.message + (info.last_seen ? ' · 最近采集 ' + when(info.last_seen) : '');
+      const qr = typeof info.qr_image === 'string' && info.qr_image.startsWith('data:image/png;base64,') && info.state === 'waiting_qr';
+      $('browser-qr').classList.toggle('hidden', !qr);
+      if(qr)$('browser-qr').src=info.qr_image;else $('browser-qr').removeAttribute('src');
+      $('browser-password-form').classList.toggle('hidden', info.state !== 'password');
+    } finally { browserBusy = false; }
+  }
+  for (const command of ['start','pause','clear']) $('browser-'+command).addEventListener('click',()=>action(async()=>{
+    if(command==='clear'&&!window.confirm('停止采集并清除当前网站账号在本站的Telegram登录？已有交易保护继续。'))return;
+    await api('/web-browser',{command}); await refreshBrowser();
+    toast(command==='start'?'正在启动，请稍候扫描二维码':'操作已提交');
+  }));
+  $('browser-refresh').addEventListener('click',()=>action(refreshBrowser));
+  $('browser-search').addEventListener('click',()=>action(async()=>{await api('/web-browser',{command:'search',title:$('browser-search-title').value});toast('已搜索，稍后可在下方按聊天名称选择');}));
+  $('browser-password-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{
+    if(location.protocol!=='https:'&&!['localhost','127.0.0.1','[::1]'].includes(location.hostname))throw new Error('请使用HTTPS或SSH本机隧道后输入两步验证密码');
+    const password=$('browser-password').value;$('browser-password').value='';
+    await api('/web-browser',{command:'password',password}); await refreshBrowser();
+  });});
+  setInterval(()=>{if(browserActive||$('tab-telegram').classList.contains('active'))refreshBrowser().catch(e=>{$('browser-state').textContent=e.message;});},5000);
+  action(refreshBrowser);
+  let webPairToken = '';
+  /** 采集配置仅暂存在本页内存，刷新后不再回显。@author wuyc */
+  function renderWebCollector() {
+    const info = data.web_collector || {}, bindings = info.bindings || [];
+    const connected = info.last_seen && Date.now()/1000-info.last_seen < 30;
+    $('web-collector-state').textContent = !info.paired ? '尚未配对或授权已过期。' : `采集授权有效至 ${when(info.expires_at)} · ${connected?'采集器最近已联系网站':'采集器未连接或已中断'} · 最近联系 ${when(info.last_seen)} · 最近收到消息 ${when(info.last_message)}（联系网站不代表Telegram已登录）`;
+    const source = $('web-source').value;
+    if ([...$('web-source').options].map(o=>o.value).join('|') !== data.channels.map(c=>c.id).join('|')) {
+      $('web-source').innerHTML=data.channels.map(c=>`<option value="${esc(c.id)}">${esc(c.title)}</option>`).join('');
+      if(data.channels.some(c=>c.id===source))$('web-source').value=source;
+      $('web-source').dispatchEvent(new Event('change'));
+    }
+    $('web-bindings').innerHTML=table(['来源','采集位置','网页版聊天地址','采集','模拟跟单'],bindings.map(b=>[esc(sourceName(b.source_id)),b.transport==='server'?'本站浏览器':'本机采集器',esc(b.url),b.enabled?'启用':'关闭',b.auto_paper?'自动模拟':'只观察']),'尚未绑定网页版频道');
+    const observed=info.dialogs||[], signature=JSON.stringify(observed);
+    if($('web-dialogs').dataset.signature!==signature){
+      const selected=$('web-dialogs').value;
+      $('web-dialogs').innerHTML='<option value="">请选择已读取到的 Telegram 聊天</option>'+observed.map(d=>`<option value="${esc(d.peer)}">${esc(d.title)}（${esc(d.peer)}）</option>`).join('');
+      if(observed.some(d=>d.peer===selected))$('web-dialogs').value=selected;
+      $('web-dialogs').dataset.signature=signature;
+    }
+  }
+  $('web-dialogs').addEventListener('change',()=>{const dialog=data.web_collector?.dialogs.find(d=>d.peer===$('web-dialogs').value);if(dialog)$('web-url').value=dialog.url;});
+  $('web-source').addEventListener('change',()=>{const b=data.web_collector?.bindings.find(b=>b.source_id===$('web-source').value);$('web-url').value=b?.url||'';$('web-transport').value=b?.transport||'server';$('web-enabled').checked=!!b?.enabled;$('web-paper').checked=!!b?.auto_paper;});
+  $('web-pair').addEventListener('click',()=>action(async()=>{if(data.web_collector?.paired&&!window.confirm('重新生成将使正在运行的采集器旧配置立即失效，是否继续？'))return;const result=await api('/web-collector',{});webPairToken=result.token;$('web-download').disabled=false;$('web-pair-note').textContent='配置已生成，仅在本页临时保存。请下载后妥善保管，不要上传Git或发到聊天中。';await refresh();}));
+  $('web-download').addEventListener('click',()=>{if(!webPairToken)return;const blob=new Blob([JSON.stringify({server:location.origin,token:webPairToken},null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const link=document.createElement('a');link.href=url;link.download='collector.private.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);});
+  $('web-revoke').addEventListener('click',()=>action(async()=>{if(!window.confirm('撤销后当前采集器将停止接收，已有订单保护继续，是否继续？'))return;const response=await fetch('/api/follow-trading/web-collector',{method:'DELETE',headers:{Authorization:'Bearer '+token()}});const result=await response.json();if(!response.ok||result.code!==1)throw new Error(result.msg||'撤销失败');webPairToken='';$('web-download').disabled=true;await refresh();toast('采集授权已撤销');}));
+  $('web-bind-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{await api('/web-collector/bind',{source_id:$('web-source').value,transport:$('web-transport').value,url:$('web-url').value.trim(),enabled:$('web-enabled').checked,auto_paper:$('web-paper').checked});await refresh();toast('网页版来源绑定已保存；首次可见消息只观察');});});
   $('simulate-message').addEventListener('change',()=>{$('save-message').textContent=$('simulate-message').checked?'保存新消息并进行本地模拟':'保存为观察消息';});
   const samples={aoying:'【熬鹰币安实盘】\n加仓：BTCUSDT 永续 · 做空\n【加仓量】29.3 BTC\n【原仓位】88.962 BTC → 【现仓位】118.26 BTC\n【本次加仓均价】48,562.07 USDT\n【加仓后持仓均价】48,516.87 USDT\n当前持仓·2个\nBTCUSDT·空\n【持仓量】118.26 BTC ·【持仓均价】48,516.87 USDT\nXAUUSDT·空\n【持仓量】1,650.94 XAU ·【持仓均价】3,774.70 USDT',sanma:'撤掉所有挂单包括，做空分批比特币进场。\nBTC 做空（策略8连胜了）仓位思路强平控制在65000及以上\n47800附近市价进 100倍 2%保证金\n再挂49588 100倍 3%保证金\n第一止盈（睡觉挂46188全止盈或者46888操作平一波）短线盯盘的止盈70%移动保本\n第二止盈45288\n第三止盈44188\n止损51000',reduce:'ETH在1500提前布局做空单，目前利润180%，止盈50%仓位利润。 #ETH'};
   $('sample').addEventListener('change',()=>action(async()=>{const value=$('sample').value;if(value==='fresh'){const q=await api('/quote?symbol=BTC-USDT-SWAP');const c=data.channels.find(c=>c.id===$('message-source').value);$('message-text').value=c.parser==='aoying'?`开仓：BTCUSDT 永续 · 做空\n【开仓量】1 BTC\n【本次开仓均价】${q.last} USDT`:`BTC 做空\n市价进场 ${q.last} 5倍 2%保证金\n止损 ${(q.last*1.03).toFixed(2)}`;toast('已使用真实OKX价生成新消息；仍需主动勾选模拟开关');}else if(samples[value]){const c=data.channels.find(c=>c.parser===(value==='aoying'?'aoying':'sanma'));if(c)$('message-source').value=c.id;$('message-text').value=samples[value];$('simulate-message').checked=false;$('save-message').textContent='保存为观察消息';}}));
   $('preview-message').addEventListener('click',()=>action(async()=>{const c=data.channels.find(c=>c.id===$('message-source').value);const p=await api('/preview',{text:$('message-text').value,parser:c.parser});$('message-preview').textContent=`${p.symbol||'未指定标的'} · ${actions[p.action]} · ${p.side==='short'?'做空':p.side==='long'?'做多':'未指定方向'}\n${p.review_reasons.join('；')||'结构明确（实际执行仍校验行情和已有持仓）'}\n入场 ${p.legs.length} 档，止盈 ${p.take_profits.length} 档，止损 ${p.stop_loss||'使用全局默认保护距离'}`;}));
   $('save-message').addEventListener('click',()=>action(async()=>{const result=await api('/messages',{source_id:$('message-source').value,text:$('message-text').value,simulate:$('simulate-message').checked});$('message-dialog').close();await refresh();toast(result.reason);if(result.status==='review')openPlan(result.id);}));
 
-  /** 审查窗口用结构化表单修订计划，避免让操作者编写代码。 */
+  /** 展示分批入场与共享保护条件；历史预览不会改动原订单。@author wuyc */
   function openPlan(id) {
     selectedSignal=data.signals.find(s=>s.id===id);if(!selectedSignal)return;
-    const s=selectedSignal,p=s.approved_plan||s.parsed;
-    $('plan-reason').textContent=s.reason;
+    const s=selectedSignal,p=s.approved_plan||s.parsed_preview||s.parsed;
+    $('plan-reason').textContent=s.reason+(s.parsed_preview?'；已按最新规则重新解析，仅供核对':'');
     $('plan-raw').textContent=s.text;
     $('plan-action').value=Object.hasOwn(actions,p.action)&&!['snapshot','ignore'].includes(p.action)?p.action:'open';
     $('plan-symbol').value=p.symbol||'';$('plan-side').value=p.side||'short';$('plan-fraction').value=p.fraction||1;
     $('plan-stop').value=p.stop_loss||'';$('plan-cancel').checked=!!p.cancel_pending;
-    $('plan-legs').innerHTML=(p.legs.length?p.legs:[{kind:'market',price:null,margin_pct:null,leverage:null}]).map((l,i)=>`<div class="leg-row"><label>类型<select data-leg-kind><option value="market" ${l.kind==='market'?'selected':''}>市价</option><option value="limit" ${l.kind==='limit'?'selected':''}>限价</option></select></label><label>参考 / 限价<input data-leg-price type="number" step="any" value="${esc(l.price||'')}"></label><label>保证金占比（%）<input data-leg-margin type="number" step="any" value="${esc(l.margin_pct||data.settings.margin_pct)}"></label><label>杠杆<input data-leg-leverage type="number" step="any" value="${esc(l.leverage||data.settings.max_leverage)}"></label></div>`).join('');
+    $('plan-legs').innerHTML=(p.legs.length?p.legs:[{kind:'market',price:null,margin_pct:null,leverage:null}]).map((l,i)=>`<div class="leg-row"><label>第${i+1}档 · 类型<select data-leg-kind><option value="market" ${l.kind==='market'?'selected':''}>市价</option><option value="limit" ${l.kind==='limit'?'selected':''}>限价</option></select></label><label>参考 / 限价<input data-leg-price type="number" step="any" value="${esc(l.price||'')}"></label><label>保证金占比（%）<input data-leg-margin type="number" step="any" value="${esc(l.margin_pct||data.settings.margin_pct)}"></label><label>杠杆<input data-leg-leverage type="number" step="any" value="${esc(l.leverage||data.settings.max_leverage)}"></label></div>`).join('');
     $('plan-targets').innerHTML=p.take_profits.length?p.take_profits.map(t=>`<div class="target-row"><label>目标价格<input data-target-price type="number" step="any" value="${esc(t.price)}"></label><label>按剩余仓位平仓比例（0~1）<input data-target-fraction type="number" min="0.000001" max="1" step="0.01" value="${esc(t.fraction||'')}" placeholder="必须确认比例"></label></div>`).join(''):'<p class="hint">没有指定止盈档位，后续明确的平仓消息或手动平仓仍可关闭持仓。</p>';
     const executable=!s.historical&&!['ignored','historical'].includes(s.status)&&Date.now()/1000-s.message_time<=data.settings.signal_ttl_seconds;
-    $('approve-plan').disabled=!executable;$('approve-plan').textContent=mode==='paper'?'确认参数并模拟执行':'确认参数并提交真实交易';
-    $('plan-mode').textContent=executable?(mode==='paper'?'当前：本地模拟，不会提交真实订单':'当前：正式账户，提交后需核对成交'):'此消息仅供观察或已过期，不能补开旧单';
+    const webLiveBlocked=s.origin==='telegram_web'&&mode==='live';
+    $('approve-plan').disabled=!executable||webLiveBlocked;$('approve-plan').textContent=mode==='paper'?'确认参数并模拟执行':'确认参数并提交真实交易';
+    $('plan-mode').textContent=webLiveBlocked?'网页版消息仅支持模拟，请切换到本地模拟。':executable?(mode==='paper'?'当前：本地模拟，不会提交真实订单':'当前：正式账户，提交后需核对成交'):'此消息仅供观察或已过期，不能补开旧单';
     $('plan-dialog').showModal();
   }
   $('approve-plan').addEventListener('click',()=>action(async()=>{if(mode==='live'&&!window.confirm('将按当前表单参数提交真实交易，确认继续？'))return;const rows=[...$('plan-legs').querySelectorAll('.leg-row')];const targets=[...$('plan-targets').querySelectorAll('.target-row')];const p={action:$('plan-action').value,symbol:$('plan-symbol').value.trim(),side:$('plan-side').value,fraction:Number($('plan-fraction').value),stop_loss:Number($('plan-stop').value)||null,cancel_pending:$('plan-cancel').checked,legs:rows.map(r=>({kind:r.querySelector('[data-leg-kind]').value,price:Number(r.querySelector('[data-leg-price]').value)||null,margin_pct:Number(r.querySelector('[data-leg-margin]').value)||null,leverage:Number(r.querySelector('[data-leg-leverage]').value)||null})),take_profits:targets.map(r=>({price:Number(r.querySelector('[data-target-price]').value),fraction:Number(r.querySelector('[data-target-fraction]').value)}))};const result=await api(`/signals/${selectedSignal.id}/approve`,{mode,plan:p});$('plan-dialog').close();await refresh();toast(result.reason);}));

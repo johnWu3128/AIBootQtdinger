@@ -2,6 +2,7 @@
 import re
 
 NUM = r'(\d[\d,]*(?:\.\d+)?)'
+PARSER_VERSION = 2
 ALIASES = {'比特币': 'BTC', '以太坊': 'ETH', '黄金': 'XAU'}
 
 
@@ -30,7 +31,7 @@ def parse_message(text, parser='auto'):
     text = (text or '').strip()[:16000]
     if parser == 'auto':
         parser = 'aoying' if re.search(r'【(?:原仓位|开仓量|加仓量|减仓量|持仓量)】', text) else 'sanma'
-    out = {'version': 1, 'action': 'ignore', 'symbol': None, 'side': None,
+    out = {'version': PARSER_VERSION, 'action': 'ignore', 'symbol': None, 'side': None,
            'legs': [], 'stop_loss': None, 'take_profits': [], 'fraction': 1.0,
            'move_breakeven': False, 'cancel_pending': False, 'review_reasons': []}
     if not text:
@@ -39,9 +40,9 @@ def parse_message(text, parser='auto'):
     # 熬鹰消息中的下方快照可能有多个标的，只解析顶部本次变动。
     header = re.split(r'当前持仓|持仓快照', text)[0] if parser == 'aoying' else text
     out['symbol'] = symbol_of(header)
-    if re.search(r'做空|开空|空单|限价挂单空|·\s*空|：\s*空', header):
+    if re.search(r'做空|开空|空单|挂单空|·\s*空|：\s*空', header):
         out['side'] = 'short'
-    elif re.search(r'做多|开多|多单|限价挂单多|·\s*多|：\s*多', header):
+    elif re.search(r'做多|开多|多单|挂单多|·\s*多|：\s*多', header):
         out['side'] = 'long'
     out['stop_loss'] = number(header, r'(?:止损(?:价格|价位)?|SL)\s*[：:\s]*' + NUM)
     out['cancel_pending'] = bool(re.search(r'撤掉.*挂单|撤销.*挂单|取消.*挂单', header))
@@ -81,7 +82,10 @@ def parse_message(text, parser='auto'):
     else:
         # 先识别明确的后续动作，避免“提前布局”盈利回顾再次开仓。
         # 入场计划的止盈描述不代表立即平仓；先排除这些计划行。@author wuyc
-        has_entry = bool(re.search(r'市价进|再挂\s*\d|限价挂单|开[多空]\s*[:：]?\s*\d', header))
+        # “挂47000”与“再挂48388”均为入场；止盈行的“睡觉挂”不能成为入场档。@author wuyc
+        entry_lines = [line for line in header.splitlines()
+                       if not re.search(r'第[一二三四五六\d]+止盈|^\s*(?:止盈|止损)', line)]
+        has_entry = bool(re.search(r'市价进|(?:再)?挂(?:单)?\s*[:：]?\s*\d|限价挂单|开[多空]\s*[:：]?\s*\d', '\n'.join(entry_lines)))
         instruction = '\n'.join(line for line in header.splitlines() if not re.search(r'第[一二三四五六\d]+止盈', line))
         partial = None if has_entry else re.search(r'(?:止盈|减仓|平仓)\s*(\d+(?:\.\d+)?)%\s*(?:仓位|持仓)', instruction)
         if partial:
@@ -93,20 +97,20 @@ def parse_message(text, parser='auto'):
             out['move_breakeven'] = '保本' in header
             if not out['stop_loss'] and not out['move_breakeven']:
                 out['stop_loss'] = number(header, r'(?:到|至)\s*' + NUM)
-        elif re.search(r'提前布局|目前利润|盈利\d|收益率|连胜|战绩|速度汇报', header) and not re.search(r'市价进|再挂|限价挂单|开空|开多', header):
+        elif re.search(r'提前布局|目前利润|盈利\d|收益率|连胜|战绩|速度汇报', header) and not has_entry and not re.search(r'开空|开多', header):
             out['action'] = 'ignore'
-        elif re.search(r'市价|限价|挂单|进场|开空|开多|做空|做多', header):
+        elif has_entry or re.search(r'市价|限价|挂单|进场|开空|开多|做空|做多', header):
             out['action'] = 'add' if '加仓' in header and not '再挂' in header else 'open'
-            for line in header.splitlines():
-                if not re.search(r'市价进|再挂|限价|进场|开空|开多|做空|做多', line):
+            for line in entry_lines:
+                if not re.search(r'市价进|挂\s*[:：]?\s*\d|挂单|限价|进场|开空|开多|做空|做多', line):
                     continue
                 # 避免把 BTC 做空(策略8连胜了) 中的8识别为开仓价格。
-                entry = number(line, r'(?:再挂|限价(?:挂单)?|市价(?:进场)?|进场)\s*[：:\s]*' + NUM)
+                entry = number(line, r'(?:再挂|挂(?:单)?|限价(?:挂单)?|市价(?:进场)?|进场)\s*[：:\s]*' + NUM)
                 if entry is None:
                     entry = number(line, r'(?<![A-Z0-9])' + NUM + r'\s*(?:附近|市价|限价|进场|开空|开多)')
                 if entry is None and not re.search(r'市价(?:进场|进|开)', line):
                     continue
-                out['legs'].append({'kind': 'limit' if re.search(r'再挂|限价|挂单', line) else 'market',
+                out['legs'].append({'kind': 'limit' if re.search(r'挂|限价', line) else 'market',
                                     'price': entry, 'margin_pct': number(line, NUM + r'%\s*保证金'),
                                     'leverage': number(line, NUM + r'\s*倍')})
             if not out['legs']:

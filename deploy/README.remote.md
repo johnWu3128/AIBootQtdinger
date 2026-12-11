@@ -44,6 +44,57 @@ docker compose restart frontend
 
 ## 首次使用
 
-通过 `http://服务器IP:8888/` 登录原网站，再访问 `/api/follow-trading/ui/`。管理员密码通过单独私有文件交付。远端使用独立 Telegram / Codex 会话，需要在网站中分别授权；本机客户端已登录不代表远端已授权。Telegram 还需要本人应用 API ID / API Hash。
+通过 `http://服务器IP:8888/` 登录原网站，再访问 `/api/follow-trading/ui/`。管理员密码通过单独私有文件交付。远端使用独立 Telegram / Codex 会话，需要在网站中分别授权；本机客户端已登录不代表远端已授权。Telegram官方网页版接入无需申请API ID / API Hash；仅可选的开发应用接入方式需要这些参数。
 
 模拟使用 OKX 实时报价，无需交易所密钥。部署验收来源明确标为“部署验收专用（非老师战绩）”，不能把验收交易当作信号老师的成绩。
+
+## 官方网页版采集增量升级（2026年12月12日）
+
+已在日本、美国新增第六个服务 `telegram-web`。仅网站8888对外，浏览器8092不发布到宿主机；后端通过只读共享认证卷调用固定动作。专用资料在 `quantdinger_telegram_web_profiles`，内部令牌在 `quantdinger_telegram_web_auth`。两者均不得上传Git。当前服务内每站最多登记2个网站用户的浏览器，限制在`FOLLOW_WEB_MAX_USERS`；并非2个老师频道。
+
+固定基础镜像为 `mcr.microsoft.com/playwright/python:v1.66.0-noble`，Python包为Playwright1.66.0。服务仅使用镜像中自带Chromium，不依赖系统图形桌面、Telegram Desktop或浏览器扩展。
+
+在完整项目源码根目录构建两个镜像；后端增量基线必须是已经具备跟单与邮件品牌功能的镜像：
+
+```bash
+docker build -t localhost/clearsignal-telegram-web:web-20261212-2 -f deploy/telegram-web/Dockerfile .
+docker build --build-arg BACKEND_BASE=localhost/quantdinger-follow-backend:mail-brand-20261209-1 -t localhost/quantdinger-follow-backend:web-20261212-2 -f deploy/Dockerfile.brand-backend backend_api_python
+python3 deploy/telegram-web/enable.py --compose /opt/quantdinger/current/compose.yml --backend-image localhost/quantdinger-follow-backend:web-20261212-2 --browser-image localhost/clearsignal-telegram-web:web-20261212-2
+```
+
+升级脚本将既有Compose解析为JSON格式的合法YAML，里面可能包含展开后的私有配置，权限设为600，不能提交Git。脚本保留数据库、SMTP、前端和Codex配置，先备份SQLite、PostgreSQL和私有配置，再替换后端并刷新前端缓存；不修改实盘开关。两站本次备份目录均为 `/opt/quantdinger/backups/web-20261211T165445Z`，目录名时间是UTC，对应北京时间12月12日00:54:45。
+
+升级后检查：
+
+```bash
+cd /opt/quantdinger/current
+docker compose ps
+curl -fsS http://127.0.0.1:8888/api/health
+```
+
+然后进入网站“Telegram接入 → 本站 Telegram 网页版登录”，点启动按钮并用本人手机扫码，登录后按聊天名称绑定老师。公网HTTP下两步验证密码输入被界面禁止；需要密码时先使用HTTPS或本机SSH隧道，在隧道地址登录同一网站账号。详细编号截图见根目录操作手册15.18节。
+
+日本已真实登录、读取三马哥12条与熬鹰10条历史消息且没有补开单；美国服务已运行，仍需本人扫码。真实新策略触发交易、跨自然日运行和实盘尚未验收。两站默认实盘仍关闭。
+
+若需回退此增量版本，先停止浏览器服务，再恢复本次备份中的Compose；数据没有结构迁移，不要把旧数据库覆盖回去丢失升级后的新记录：
+
+```bash
+cd /opt/quantdinger/current
+docker compose stop telegram-web
+cp /opt/quantdinger/backups/web-20261211T165445Z/compose.yml compose.yml
+chmod 600 compose.yml
+docker compose up -d --no-deps backend
+docker compose restart frontend
+```
+
+回退后专用登录资料卷仍保留，未撤销Telegram服务端设备授权；需要彻底退出时由本人在Telegram设备列表结束该设备会话。不要运行`down -v`。
+
+### 同日修复版本与验证
+
+当前两站后端和浏览器均使用上述 `web-20261212-2`。修复首档“挂47000”的遗漏，模拟计划能分别创建47000/48388两档，统一使用49000止损与45688/43888止盈。历史记录只产生新的展示预览，不迁移订单或补单；两站实际镜像均通过45项禁网隔离测试。
+
+另修复Telegram搜索面板隐藏聊天列表引起的登录误判。日本浏览器恢复时实际触发1200m内存限制，已将本项目浏览器上限改为1800m；三位老师绑定后已恢复授权与消息采集。4GB主机仍应观察多用户、多频道时的内存，不将当前验证当作容量保证。日本新增鎏渊频道首批4条历史消息，来源订单0；美国尚需本人扫码。
+
+本次修复备份位于：日本 `/opt/quantdinger/backups/parser-20261211T172017Z`，美国 `/opt/quantdinger/backups/parser-20261211T172020Z`。包括Compose、私有配置、SQLite在线备份、PostgreSQL，以及停止浏览器后复制的专用资料；均仅管理员可读。浏览器认证卷保留。后续备份现有登录时也必须先停止浏览器，再备份资料卷，备份完成后恢复启动。
+
+若仅回退此修复，在现行Compose中将backend、telegram-web的image分别恢复为 `localhost/quantdinger-follow-backend:web-20261212-1` 和 `localhost/clearsignal-telegram-web:web-20261212-1`，核对差异后重建这两个服务并重启frontend。保留1800m内存配置、现有数据库和浏览器卷，勿直接用旧资料覆盖新消息或恢复旧账本。

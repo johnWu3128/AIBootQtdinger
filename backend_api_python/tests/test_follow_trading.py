@@ -203,6 +203,105 @@ class FollowTests(unittest.TestCase):
         self.assertEqual(p['fraction'], .5)
         self.assertEqual(p['symbol'], 'ETH-USDT-SWAP')
 
+    def staged_short_message(self):
+        """复现首档只有“挂”且附带头仓风险说明的原始消息。@author wuyc"""
+        return ('BTC 睡觉挂单空 （17连胜） 仓位思路强平控制在65000万及以上\n'
+                '挂47000（头仓很激进小仓位容易被套）100倍2%保证金\n'
+                '再挂48388 100倍3%保证金\n'
+                '第一止盈 （睡觉挂45688止盈） 止盈70%移动保本\n'
+                '第二止盈 43888\n止损49000')
+
+    def test_first_hang_entry_and_second_entry_share_targets(self):
+        """两档入场保留各自比例，不将止盈行的“挂”误作开仓。@author wuyc"""
+        p = parse_message(self.staged_short_message())
+        self.assertEqual(p['action'], 'open')
+        self.assertEqual(p['side'], 'short')
+        self.assertEqual(p['legs'], [
+            {'kind': 'limit', 'price': 47000, 'margin_pct': 2, 'leverage': 100},
+            {'kind': 'limit', 'price': 48388, 'margin_pct': 3, 'leverage': 100}])
+        self.assertEqual(p['stop_loss'], 49000)
+        self.assertEqual([t['price'] for t in p['take_profits']], [45688, 43888])
+        self.assertTrue(p['requires_review'])
+
+    def test_single_first_hang_entry_is_not_a_winning_recap(self):
+        """仅有头仓的连胜标题仍是挂单计划，支持多空与中文括号。@author wuyc"""
+        for side, word in [('short', '空'), ('long', '多')]:
+            with self.subTest(side=side):
+                p = parse_message(f'BTC 睡觉挂单{word}（17连胜）\n挂47000（头仓）100倍2%保证金')
+                self.assertEqual(p['action'], 'open')
+                self.assertEqual(p['side'], side)
+                self.assertEqual(len(p['legs']), 1)
+                self.assertEqual(p['legs'][0]['price'], 47000)
+
+    def approved_staged_short(self):
+        """人工明确止盈比例后，在隔离行情中挂出两档模拟订单。@author wuyc"""
+        self.market.price = 46000
+        self.engine.save_settings(1, {'margin_pct': 3, 'fee_rate': 0})
+        signal = self.ingest(self.staged_short_message(), auto=False)
+        plan = signal['parsed']
+        plan['take_profits'][0]['fraction'] = .7
+        plan['take_profits'][1]['fraction'] = 1
+        self.engine.execute(1, signal['id'], approved=plan)
+        return signal
+
+    def test_two_short_limits_fill_separately_then_share_take_profits(self):
+        """分两次触价成交并合并持仓，统一止盈，不重复开单。@author wuyc"""
+        signal = self.approved_staged_short()
+        orders = sorted(self.objects('order'), key=lambda o: o['price'])
+        self.assertEqual([o['price'] for o in orders], [47000, 48388])
+        self.assertEqual([o['margin_pct'] for o in orders], [2, 3])
+        self.assertTrue(all(o['status'] == 'pending' for o in orders))
+        self.assertTrue(all(o['leverage'] == 5 and o['stop_loss'] == 49000 for o in orders))
+        self.assertEqual(orders[0]['take_profits'], orders[1]['take_profits'])
+        self.market.price = 47000
+        self.engine.tick()
+        self.assertEqual(sorted(o['status'] for o in self.objects('order')), ['filled', 'pending'])
+        first_quantity = self.objects('position')[0]['quantity']
+        self.market.price = 48388
+        self.engine.tick()
+        self.assertTrue(all(o['status'] == 'filled' for o in self.objects('order')))
+        self.assertEqual(len(self.objects('position')), 1)
+        position = self.objects('position')[0]
+        self.assertGreater(position['quantity'], first_quantity)
+        self.assertEqual(position['stop_loss'], 49000)
+        self.assertEqual(position['take_profits'], orders[0]['take_profits'])
+        self.engine.execute(1, signal['id'])
+        self.assertEqual(len(self.objects('order')), 2)
+        self.market.price = 45688
+        self.engine.tick()
+        self.assertLess(abs(self.objects('position')[0]['quantity'] - position['quantity'] * .3), .001)
+        self.market.price = 43888
+        self.engine.tick()
+        self.assertEqual(self.objects('position')[0]['status'], 'closed')
+        self.assertEqual(self.objects('cycle')[0]['outcome'], 'win')
+
+    def test_two_short_entries_close_together_at_shared_stop(self):
+        """两档成交后触发同一止损，按一笔完整亏损交易统计。@author wuyc"""
+        self.approved_staged_short()
+        for price in (47000, 48388, 49000):
+            self.market.price = price
+            self.engine.tick()
+        self.assertEqual(self.objects('position')[0]['status'], 'closed')
+        self.assertEqual(self.objects('cycle')[0]['outcome'], 'loss')
+        self.assertEqual(self.engine.state(1)['statistics'][0]['losses'], 1)
+
+    def test_historical_plan_preview_refresh_does_not_change_ledger(self):
+        """旧历史记录只刷新展示解析，原记录和禁止补单约束保持有效。@author wuyc"""
+        signal = self.ingest(self.staged_short_message(), historical=True)
+        with self.engine.store.tx() as db:
+            signal['parsed']['version'] = 1
+            signal['parsed']['legs'] = signal['parsed']['legs'][-1:]
+            original = self.engine.store.put(db, 1, 'signal', signal)
+        displayed = self.engine.state(1)['signals'][0]
+        self.assertEqual([l['price'] for l in displayed['parsed_preview']['legs']], [47000, 48388])
+        self.assertEqual(displayed['status'], 'historical')
+        with self.engine.store.tx() as db:
+            self.assertEqual(self.engine.store.get(db, 1, signal['id']), original)
+        with self.assertRaisesRegex(ValueError, '过期'):
+            self.engine.execute(1, signal['id'], approved=displayed['parsed_preview'])
+        self.assertEqual(self.objects('order'), [])
+        self.assertEqual(self.objects('receipt'), [])
+
     def test_profit_recap_and_snapshot_are_observation(self):
         self.assertEqual(parse_message('BTC在48000提前布局做空单，目前利润200%，战绩汇报')['action'], 'ignore')
         self.assertEqual(parse_message('当前持仓：BTCUSDT·空', 'aoying')['action'], 'snapshot')

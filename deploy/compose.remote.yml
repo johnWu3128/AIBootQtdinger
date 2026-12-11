@@ -47,6 +47,8 @@ services:
       AI_CODEX_FALLBACK_ENABLED: 'true'
       CODEX_BRIDGE_URL: http://codex-bridge:8091
       CODEX_BRIDGE_TOKEN_FILE: /run/codex-bridge/token
+      FOLLOW_WEB_BRIDGE_URL: http://telegram-web:8092
+      FOLLOW_WEB_BRIDGE_TOKEN_FILE: /run/telegram-web/token
       AI_PRIMARY_PROBE_SECONDS: '60'
       AI_PRIMARY_RECOVERY_SUCCESSES: '2'
     volumes:
@@ -54,6 +56,7 @@ services:
       - backend_data:/app/data
       - backend_logs:/app/logs
       - codex_bridge_auth:/run/codex-bridge:ro
+      - telegram_web_auth:/run/telegram-web:ro
     depends_on:
       postgres:
         condition: service_healthy
@@ -92,9 +95,26 @@ services:
     security_opt: [no-new-privileges:true]
     cap_drop: [ALL]
     pids_limit: 128
+  telegram-web:
+    image: localhost/clearsignal-telegram-web:${RELEASE_TAG:?required}
+    restart: unless-stopped
+    environment:
+      FOLLOW_WEB_BACKEND: http://backend:5000
+      FOLLOW_WEB_MAX_USERS: '2'
+      TZ: Asia/Shanghai
+    volumes:
+      - telegram_web_profiles:/telegram-web
+      - telegram_web_auth:/run/telegram-web
+    security_opt: [no-new-privileges:true]
+    cap_drop: [ALL]
+    pids_limit: 768
+    mem_limit: 1800m
+    shm_size: 256m
 volumes:
   postgres_data:
   backend_data:
   backend_logs:
   codex_home:
   codex_bridge_auth:
+  telegram_web_profiles:
+  telegram_web_auth:

@@ -53,6 +53,111 @@ def telegram():
     return manager
 
 
+def web_collector():
+    """使用现有账本构造网页版受限接入服务。@author wuyc"""
+    from app.services.follow_trading.web_collector import WebCollector
+    return WebCollector(get_runtime().engine)
+
+
+def collector_user(manager):
+    """采集令牌仅在专用端点认证，不授予网站登录权限。@author wuyc"""
+    auth = request.headers.get('Authorization', '')
+    return manager.authenticate(auth[7:] if auth.startswith('Bearer ') else '')
+
+
+@follow_bp.route('/web-collector', methods=['GET', 'POST', 'DELETE'])
+@login_required
+@endpoint
+def collector_config():
+    """网站本人可查看、配对及撤销采集器。@author wuyc"""
+    manager = web_collector()
+    if request.method == 'POST':
+        body()
+        return manager.pair(g.user_id)
+    if request.method == 'DELETE':
+        return manager.revoke(g.user_id)
+    return manager.status(g.user_id)
+
+
+@follow_bp.route('/web-collector/bind', methods=['POST'])
+@login_required
+@endpoint
+def collector_bind():
+    """只有网站本人可修改来源绑定和自动模拟开关。@author wuyc"""
+    return web_collector().bind(g.user_id, body())
+
+
+@follow_bp.route('/web-collector/feed')
+@endpoint
+def collector_feed():
+    """采集器只读自己的已绑定频道配置。@author wuyc"""
+    manager = web_collector()
+    return manager.feed(collector_user(manager))
+
+
+@follow_bp.route('/web-collector/messages', methods=['POST'])
+@endpoint
+def collector_messages():
+    """采集器提交原始消息，禁止指定实盘或绕过解析。@author wuyc"""
+    manager = web_collector()
+    user_id = collector_user(manager)
+    return manager.ingest(user_id, body())
+
+
+@follow_bp.route('/web-collector/dialogs', methods=['POST'])
+@endpoint
+def collector_dialogs():
+    """同步本人网页版已渲染的聊天名称，供界面动态选择。@author wuyc"""
+    manager = web_collector()
+    return manager.report_dialogs(collector_user(manager), body())
+
+
+@follow_bp.route('/web-browser', methods=['GET', 'POST'])
+@login_required
+@endpoint
+def browser_session():
+    """本人可启动、暂停或清除本站独立浏览器，不能指定其他用户。@author wuyc"""
+    from app.services.follow_trading.web_browser import browser_call
+    if request.method == 'GET':
+        return browser_call(g.user_id)
+    data = body()
+    command = data.get('command')
+    if command not in ('start', 'pause', 'clear', 'password', 'search'):
+        raise ValueError('请选择有效的浏览器操作')
+    payload = {}
+    if command == 'password':
+        value = data.get('password')
+        if not isinstance(value, str) or not 1 <= len(value) <= 256:
+            raise ValueError('请输入Telegram两步验证密码')
+        payload['password'] = value
+    if command == 'search':
+        value = data.get('title')
+        if not isinstance(value, str) or not 1 <= len(value.strip()) <= 160:
+            raise ValueError('请输入要查找的聊天名称')
+        payload['title'] = value.strip()
+    return browser_call(g.user_id, command, payload)
+
+
+@follow_bp.route('/web-browser/internal/<operation>', methods=['POST'])
+@endpoint
+def browser_internal(operation):
+    """只接受容器服务令牌，来源归属及交易条件仍由跟单引擎校验。@author wuyc"""
+    from app.services.follow_trading.web_browser import verify_bridge
+    verify_bridge(request.headers.get('Authorization', ''))
+    data = body()
+    user_id = data.get('user_id')
+    if isinstance(user_id, bool) or not isinstance(user_id, int) or not 1 <= user_id < 10**12:
+        raise ValueError('用户编号无效')
+    manager = web_collector()
+    if operation == 'feed':
+        return manager.feed(user_id, 'server')
+    if operation == 'dialogs':
+        return manager.report_dialogs(user_id, data)
+    if operation == 'messages':
+        return manager.ingest(user_id, data, trusted_server=True)
+    raise ValueError('未知浏览器回调')
+
+
 @follow_bp.route('/ui/')
 def workbench():
     """公开页面外壳，数据接口仍要求网站Bearer登录。"""
@@ -81,6 +186,7 @@ def state():
     result['worker']['leader'] = runtime.leader
     result['telegram'] = telegram().status(g.user_id)
     result['telegram'].pop('qr_url', None)
+    result['web_collector'] = web_collector().status(g.user_id)
     import os
     result['live_allowed'] = os.getenv('FOLLOW_ALLOW_LIVE_TRADING', 'false').lower() == 'true'
     result['ai'] = {'provider': os.getenv('LLM_PROVIDER', ''),
