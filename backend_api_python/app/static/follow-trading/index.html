@@ -4,8 +4,8 @@
   <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
   <link rel="icon" href="/api/follow-trading/assets/brand-mark.svg"><title>Telegram 跟单工作台 · 澄策 ClearSignal</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 40'%3E%3Crect width='40' height='40' rx='9' fill='%23087f8c'/%3E%3Ctext x='8' y='29' font-size='29' fill='white'%3EQ%3C/text%3E%3C/svg%3E">
-  <link rel="stylesheet" href="../assets/app.css">
-  <script defer src="../assets/app.js"></script>
+  <link rel="stylesheet" href="../assets/app.css?v=20261212-columns">
+  <script defer src="../assets/app.js?v=20261212-columns"></script>
 </head>
 <body>
   <aside class="sidebar">
@@ -32,7 +32,7 @@
       <div class="section-heading"><div><h2>关注的信号来源</h2><p>先观察可执行计划，再决定跟随谁。历史消息与持仓快照只展示。</p></div><button class="button primary" id="open-message">＋ 粘贴消息验证</button></div>
       <div class="inline-actions"><button class="button primary" id="add-source">＋ 新增监控来源</button><span class="hint">按 Telegram 窗口名称搜索频道、群组或联系人，可随时增加。</span></div>
       <div class="source-grid" id="sources"></div>
-      <div class="panel"><div class="panel-heading"><h2>动态消息与有效计划</h2><select id="signal-filter" aria-label="筛选信号"><option value="all">全部消息</option><option value="review">待确认</option><option value="ready">有效待执行</option><option value="executed">已处理</option><option value="historical">历史观察</option></select></div><div id="signals" class="signal-list"></div></div>
+      <div class="panel"><div class="panel-heading signal-board-heading"><div><h2>动态消息与有效计划</h2><p class="hint">每位老师单独一列；按消息发送时间从新到旧排列，最新动态在左上方。更多老师可横向滚动查看。</p></div><select id="signal-filter" aria-label="筛选信号"><option value="all">全部消息</option><option value="review">待确认</option><option value="ready">有效待执行</option><option value="executed">已处理</option><option value="historical">历史观察</option></select></div><div id="signals" class="signal-list signal-board"></div></div>
     </section>
     <section class="tab" id="tab-positions">
       <div class="section-heading"><div><h2>来源独立账户</h2><p>设置中的本金用于新建账户；已有账户的资金及交易历史会保留。</p></div></div><div class="wallet-grid" id="wallets"></div>

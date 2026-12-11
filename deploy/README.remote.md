@@ -98,3 +98,13 @@ docker compose restart frontend
 本次修复备份位于：日本 `/opt/quantdinger/backups/parser-20261211T172017Z`，美国 `/opt/quantdinger/backups/parser-20261211T172020Z`。包括Compose、私有配置、SQLite在线备份、PostgreSQL，以及停止浏览器后复制的专用资料；均仅管理员可读。浏览器认证卷保留。后续备份现有登录时也必须先停止浏览器，再备份资料卷，备份完成后恢复启动。
 
 若仅回退此修复，在现行Compose中将backend、telegram-web的image分别恢复为 `localhost/quantdinger-follow-backend:web-20261212-1` 和 `localhost/clearsignal-telegram-web:web-20261212-1`，核对差异后重建这两个服务并重启frontend。保留1800m内存配置、现有数据库和浏览器卷，勿直接用旧资料覆盖新消息或恢复旧账本。
+
+### 动态消息分列版本（2026年12月12日）
+
+最新后端镜像为 `localhost/quantdinger-follow-backend:columns-20261212-1`，仅更新跟单工作台静态页面；浏览器镜像仍为 `localhost/clearsignal-telegram-web:web-20261212-2`。动态消息按来源分列，列内按原始发送时间倒序，老师列按各自最新消息倒序排列，支持筛选和横向滚动。
+
+可使用本仓库 `deploy/Dockerfile.brand-backend`，以已安装的 `web-20261212-2` 后端为基础构建上述新后端标签。修改现行Compose时只更新backend的image，通过 `docker compose config --quiet` 后执行 `docker compose up -d --no-deps backend`，健康检查通过后执行 `docker compose restart frontend` 以刷新上游地址。此版本无需停止、重建或重新扫码Telegram浏览器。
+
+已完成的发布备份：日本 `/opt/quantdinger/backups/columns-20261211T174006Z`，美国 `/opt/quantdinger/backups/columns-20261211T174007Z`，目录时间为UTC；含私有Compose、配置、SQLite在线备份和PostgreSQL备份。只回退页面时将现行Compose的backend镜像恢复为 `localhost/quantdinger-follow-backend:web-20261212-2`，校验后重建backend并重启frontend，保留浏览器容器、现有账本与数据卷。
+
+两站实际页面验证了来源分列、发送时间与列顺序、状态筛选、计划弹窗及手机横向滚动；日本另核对两档历史计划仍不可执行、自动刷新保留阅读位置。发布前后浏览器容器ID相同；3个页面文件哈希与本地一致。

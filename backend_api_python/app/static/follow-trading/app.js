@@ -98,12 +98,25 @@
     renderSignals(); renderPositions(); renderOrders(); renderStats(); renderTelegram(data.telegram); renderWebCollector();
     if (!formsReady) { fillForms(); formsReady = true; }
   }
-  function renderSignals() {
-    const filter = $('signal-filter').value;
-    const signals = data.signals.filter(s=>filter==='all'||s.status===filter);
-    $('signals').innerHTML = signals.length ? signals.map(s => `<article class="signal-item"><div><div class="signal-title"><strong>${esc(sourceName(s.source_id))}</strong>${badge(s.status)}<span class="time">${esc(when(s.message_time))} · ${s.origin==='manual'?'手工验证':'Telegram'}</span></div><div class="signal-plan">${esc(s.parsed.symbol || '未指定标的')} ${s.parsed.side ? (s.parsed.side==='short'?'做空':'做多') : ''} · ${esc(actions[s.parsed.action])}${['reduce','add'].includes(s.parsed.action)?' '+qty(s.parsed.fraction*100)+'%':''}</div><div class="signal-text">${esc(s.text)}</div><div class="signal-reason">${esc(s.reason)}</div></div><button class="button secondary" data-plan="${esc(s.id)}">${s.status==='review'?'查看并确认':'查看计划'}</button></article>`).join('') : empty('暂无消息', '可以先粘贴附件格式预览；完成Telegram授权并启用频道后，新消息将在这里动态出现。');
+  /** 消息按老师分列，以原始发送时间倒序显示；自动刷新保留历史阅读位置。@author wuyc */
+  function renderSignals(preserveScroll = true) {
+    const board = $('signals'), filter = $('signal-filter').value;
+    const scrolls = new Map(preserveScroll ? [...board.querySelectorAll('[data-source-messages]')].map(el => [el.dataset.sourceMessages, el.scrollTop]) : []);
+    const horizontal = preserveScroll ? board.scrollLeft : 0;
+    const sentAt = signal => Number(signal.message_time) || 0;
+    const groups = new Map(data.channels.map(c => [c.id, {id:c.id, title:c.title, signals:[]}]));
+    for (const signal of data.signals) {
+      if (!groups.has(signal.source_id)) groups.set(signal.source_id, {id:signal.source_id, title:sourceName(signal.source_id), signals:[]});
+      if (filter === 'all' || signal.status === filter) groups.get(signal.source_id).signals.push(signal);
+    }
+    const columns = [...groups.values()];
+    for (const column of columns) column.signals.sort((a,b) => sentAt(b)-sentAt(a) || String(b.id).localeCompare(String(a.id)));
+    columns.sort((a,b) => sentAt(b.signals[0] || {})-sentAt(a.signals[0] || {}) || a.title.localeCompare(b.title, 'zh-CN'));
+    board.innerHTML = columns.length ? columns.map(column => `<section class="signal-column" aria-label="${esc(column.title)}的消息"><header class="signal-column-heading"><div class="signal-column-title"><h3>${esc(column.title)}</h3><span class="badge">${column.signals.length} 条</span></div><p>${column.signals.length ? '最新发送 '+esc(when(column.signals[0].message_time)) : '暂无符合筛选条件的消息'}</p></header><div class="signal-column-messages" data-source-messages="${esc(column.id)}" tabindex="0" aria-label="${esc(column.title)}的消息列表">${column.signals.length ? column.signals.map((s,i) => `<article class="signal-item" data-signal-id="${esc(s.id)}" data-message-time="${sentAt(s)}"><div><div class="signal-title">${i===0?'<span class="badge latest">本列最新</span>':''}${badge(s.status)}</div><div class="signal-time">发送于 ${esc(when(s.message_time))} · ${s.origin==='manual'?'手工验证':'Telegram'}</div><div class="signal-plan">${esc(s.parsed.symbol || '未指定标的')} ${s.parsed.side ? (s.parsed.side==='short'?'做空':'做多') : ''} · ${esc(actions[s.parsed.action])}${['reduce','add'].includes(s.parsed.action)?' '+qty(s.parsed.fraction*100)+'%':''}</div><div class="signal-text">${esc(s.text)}</div><div class="signal-reason">${esc(s.reason)}</div></div><button class="button secondary" data-plan="${esc(s.id)}">${s.status==='review'?'查看并确认':'查看计划'}</button></article>`).join('') : empty('暂无消息', filter==='all'?'启用该来源后，新消息会显示在此列。':'可切换“全部消息”查看该老师的其他消息。')}</div></section>`).join('') : empty('暂无监控来源', '先新增老师并绑定频道，新消息将按老师分别展示。');
+    for (const el of board.querySelectorAll('[data-source-messages]')) el.scrollTop = scrolls.get(el.dataset.sourceMessages) || 0;
+    board.scrollLeft = horizontal;
   }
-  $('signal-filter').addEventListener('change', () => data && renderSignals());
+  $('signal-filter').addEventListener('change', () => data && renderSignals(false));
   $('signals').addEventListener('click', e => { const b=e.target.closest('[data-plan]'); if(b) openPlan(b.dataset.plan); });
   function renderPositions() {
     $('wallets').innerHTML = data.wallets.length ? data.wallets.map(w=>`<article class="wallet"><h3>${esc(sourceName(w.source_id))}</h3><div class="wallet-balance">${money(w.equity)} <small class="muted">USDT</small></div><dl><dt>初始分配本金</dt><dd>${money(w.initial_balance)}</dd><dt>可用资金</dt><dd>${money(w.cash)}</dd><dt>已占用保证金</dt><dd>${money(w.used_margin)}</dd><dt>持仓浮动盈亏</dt><dd>${pnl(w.unrealized_pnl)}</dd><dt>累计手续费</dt><dd>${money(w.fees)}</dd></dl></article>`).join('') : empty('账户将在首次执行时创建', `每位来源初始分配 ${money(data.settings.initial_balance)} USDT。`);
