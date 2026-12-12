@@ -1,0 +1,14 @@
+# 历史回放增量镜像，沿用已安装依赖和原入口。
+ARG BACKEND_BASE=localhost/quantdinger-follow-backend:columns-20261212-1
+FROM ${BACKEND_BASE}
+COPY app/services/follow_trading/history.py /app/app/services/follow_trading/history.py
+COPY app/services/follow_trading/replay.py /app/app/services/follow_trading/replay.py
+COPY app/services/follow_trading/parser.py /app/app/services/follow_trading/parser.py
+COPY app/services/follow_trading/engine.py /app/app/services/follow_trading/engine.py
+COPY app/services/follow_trading/runtime.py /app/app/services/follow_trading/runtime.py
+COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
+COPY app/static/follow-trading/ /app/app/static/follow-trading/
+COPY tests/test_history_replay.py /app/tests/test_history_replay.py
+COPY tests/test_follow_trading.py /app/tests/test_follow_trading.py
+COPY tests/test_web_collector.py /app/tests/test_web_collector.py
+COPY tests/test_sanma_semantics.py /app/tests/test_sanma_semantics.py

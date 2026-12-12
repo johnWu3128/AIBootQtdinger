@@ -2,7 +2,7 @@
 import re
 
 NUM = r'(\d[\d,]*(?:\.\d+)?)'
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 ALIASES = {'比特币': 'BTC', '以太坊': 'ETH', '黄金': 'XAU'}
 
 
@@ -26,6 +26,45 @@ def symbol_of(text):
     return None
 
 
+def sanma_message_role(text):
+    """区分三马的新指令、原计划确认及行情叙述；数字本身不是交易指令。@author wuyc"""
+    entry = re.search(r'(?m)^\s*(?:再)?挂(?:单)?\s*[:：]?\s*\d|(?m:^\s*\d[\d,.]*附近市价)', text)
+    change = re.search(r'(?:止损|保护)\s*(?:改为|改到|调整到|移到|移至)|(?:现在|立即|本单|剩余仓位)[^\n。]{0,12}(?:平仓|止盈|减仓)|^\s*(?:(?:BTC|ETH|SOL)\s*)?(?:全部平仓|全平|清仓|移动止损)', text, re.M)
+    confirmation = re.search(r'继续分批进场|按(?:照)?(?:原|之前|前面|上面).{0,16}(?:计划|策略|执行)|(?:原|之前).{0,12}(?:计划|策略).{0,8}不变|两个点位.{0,16}严格执行', text)
+    if confirmation and not entry and not change:
+        return 'confirmation', '确认前面的分批入场计划，沿用原挂单与止盈止损，不重复开仓或改单'
+    narrative = re.search(r'复盘|行情分析|战绩汇报|速度汇报|我预计|我预测|这种行情|这垃圾行情|昨天.{0,30}(?:止盈点|空单|多单)|当时|曾经|回顾|到\s*\d+\s*目标了', text)
+    if narrative and not entry and not change:
+        return 'commentary', '行情叙述、目标播报或历史复盘，没有新的明确开平仓或改单指令'
+    return None, None
+
+
+def link_sanma_context(plan, earlier, timestamp, reply_to=None):
+    """确认只关联同老师之前的开仓计划，不继承成新的交易动作。@author wuyc"""
+    if plan.get('message_role') not in ('confirmation', 'commentary'):
+        return plan
+    candidates = [s for s in earlier if s['message_time'] < timestamp
+                  and s['parsed'].get('action') == 'open'
+                  and (not plan.get('symbol') or s['parsed'].get('symbol') == plan['symbol'])]
+    if reply_to:
+        candidates = [s for s in candidates if str(s.get('message_id')) == str(reply_to) or s['id'] == str(reply_to)]
+    if candidates:
+        previous = max(candidates, key=lambda s: (s['message_time'], s['id']))
+        plan['context_signal_id'], plan['context_message_time'] = previous['id'], previous['message_time']
+    return plan
+
+
+def same_sanma_plan(left, right):
+    """比较实际交易参数，忽略措辞、解析版本和展示字段。@author wuyc"""
+    return all(left.get(k) == right.get(k) for k in ('action', 'symbol', 'side', 'legs', 'stop_loss', 'take_profits'))
+
+
+def signal_order(signal):
+    """发送时间相同时使用Telegram原始消息序号，不按采集时间或哈希排序。@author wuyc"""
+    mid = str(signal.get('message_id', '')).rsplit(':', 1)[-1]
+    return (signal['message_time'], int(mid) if mid.isdigit() else 0, str(signal['id']))
+
+
 def parse_message(text, parser='auto'):
     """解析为可审查计划；存在多解时保留原因，禁止自动执行。"""
     text = (text or '').strip()[:16000]
@@ -37,6 +76,11 @@ def parse_message(text, parser='auto'):
     if not text:
         out['summary'] = '空消息或仅图片，需人工查看'
         return out
+    if parser == 'sanma':
+        role, explanation = sanma_message_role(text)
+        if role:
+            out.update(message_role=role, summary=explanation, requires_review=False, symbol=symbol_of(text))
+            return out
     # 熬鹰消息中的下方快照可能有多个标的，只解析顶部本次变动。
     header = re.split(r'当前持仓|持仓快照', text)[0] if parser == 'aoying' else text
     out['symbol'] = symbol_of(header)
@@ -92,11 +136,11 @@ def parse_message(text, parser='auto'):
             out['action'], out['fraction'] = 'reduce', float(partial.group(1)) / 100
         elif not has_entry and re.search(r'全部平仓|全平|清仓|全部止盈|全止盈|全部止损', instruction):
             out['action'] = 'close'
-        elif re.search(r'(?:止损|保护)移(?:到|至)|移动止损|移保本', header):
+        elif re.search(r'(?:止损|保护)\s*(?:改为|改到|调整到|移到|移至)|移动止损|移保本', header):
             out['action'] = 'update'
             out['move_breakeven'] = '保本' in header
             if not out['stop_loss'] and not out['move_breakeven']:
-                out['stop_loss'] = number(header, r'(?:到|至)\s*' + NUM)
+                out['stop_loss'] = number(header, r'(?:改为|到|至)\s*' + NUM)
         elif re.search(r'提前布局|目前利润|盈利\d|收益率|连胜|战绩|速度汇报', header) and not has_entry and not re.search(r'开空|开多', header):
             out['action'] = 'ignore'
         elif has_entry or re.search(r'市价|限价|挂单|进场|开空|开多|做空|做多', header):
@@ -133,4 +177,7 @@ def parse_message(text, parser='auto'):
                       'close': '全部平仓', 'cancel': '撤销本频道挂单', 'update': '更新保护条件',
                       'snapshot': '持仓快照（只观察）', 'ignore': '资讯/回顾（不交易）'}[out['action']]
     out['requires_review'] = bool(out['review_reasons'])
+    if parser == 'sanma':
+        out['message_role'] = {'open': 'opening', 'add': 'management', 'reduce': 'management',
+                               'close': 'management', 'update': 'management', 'cancel': 'management'}.get(out['action'], 'commentary')
     return out

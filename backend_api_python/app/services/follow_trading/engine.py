@@ -2,13 +2,14 @@
 from collections import defaultdict
 from datetime import datetime, timedelta
 import hashlib
+import json
 import math
 import threading
 import time
 from zoneinfo import ZoneInfo
 
 from .store import Store, DEFAULTS
-from .parser import parse_message
+from .parser import parse_message, link_sanma_context, same_sanma_plan, signal_order
 from .market import Market
 
 
@@ -134,7 +135,7 @@ class FollowEngine:
 
     def ingest(self, user_id, source_id, message_id, text, timestamp=None, historical=False,
                edited=False, reply_to=None, origin='telegram', auto=True):
-        """接收消息、去重并保留编辑历史；重放旧消息绝不会触发下单。"""
+        """按发送时间关联原计划，乱序消息待核对，历史消息不补单。@author wuyc"""
         timestamp = float(timestamp or time.time())
         if not math.isfinite(timestamp) or timestamp > time.time() + 30:
             raise ValueError('消息时间无效')
@@ -150,11 +151,37 @@ class FollowEngine:
                 return previous
             settings = self.store.settings(db, user_id)
             parsed = parse_message(text, channel['parser'])
+            if parsed.get('message_role') == 'opening' and not parsed.get('cancel_pending'):
+                pending = self.store.list(db, user_id, 'order', source_id, status='pending')
+                active = self.store.list(db, user_id, 'position', source_id, status='open')
+                parents = {o.get('signal_id') for o in pending if o['symbol'] == parsed['symbol']}
+                parents.update(p.get('signal_id') for p in active if p['symbol'] == parsed['symbol'])
+                for parent in parents - {None, oid}:
+                    prior = self.store.get(db, user_id, parent)
+                    if prior and prior['message_time'] < timestamp and same_sanma_plan(parsed, prior['parsed']):
+                        parsed.update(action='ignore', message_role='confirmation', legs=[], take_profits=[], stop_loss=None,
+                                      requires_review=False, review_reasons=[], context_signal_id=prior['id'],
+                                      context_message_time=prior['message_time'], summary='重复确认相同的在途计划，保留原挂单和保护条件，不重复开仓')
+                        break
+            if parsed.get('message_role') in ('confirmation', 'commentary'):
+                earlier = [json.loads(r['data']) for r in db.execute("""SELECT data FROM ft_objects
+                    WHERE user_id=? AND kind='signal' AND source_id=? AND id<>?
+                    AND json_extract(data,'$.message_time')<? ORDER BY json_extract(data,'$.message_time') DESC LIMIT 200""",
+                    (int(user_id), source_id, oid, timestamp))]
+                for prior in earlier:
+                    prior['parsed'] = parse_message(prior['text'], channel['parser'])
+                link_sanma_context(parsed, earlier, timestamp, reply_to)
             age = time.time() - timestamp
             status = 'ignored' if parsed['action'] in ('ignore', 'snapshot') else 'ready'
             reason = parsed['summary']
             if parsed.get('requires_review'):
                 status, reason = 'review', '；'.join(parsed['review_reasons'])
+            if status == 'ready' and parsed.get('message_role') and db.execute("""SELECT 1 FROM ft_objects
+                    WHERE user_id=? AND kind='signal' AND source_id=?
+                    AND json_extract(data,'$.message_time')>?
+                    AND json_extract(data,'$.parsed.action') NOT IN ('ignore','snapshot') LIMIT 1""",
+                    (int(user_id), source_id, timestamp)).fetchone():
+                status, reason = 'review', '较新的交易消息已到达，此条乱序消息只展示，需核对后再执行'
             if historical or age > settings['signal_ttl_seconds']:
                 status, reason = 'historical', '历史/过期消息，只展示，不补开旧单'
             if edited or previous:
@@ -203,6 +230,11 @@ class FollowEngine:
             settings = self.store.settings(db, user_id)
             if not signal:
                 raise ValueError('信号不存在')
+            channel = self.store.get(db, user_id, signal['source_id']) or {}
+            current_meaning = parse_message(signal['text'], channel.get('parser', 'auto'))
+            if (signal['parsed'].get('message_role') in ('confirmation', 'commentary')
+                    or (current_meaning.get('message_role') in ('confirmation', 'commentary') and current_meaning['action'] == 'ignore')):
+                raise ValueError('此消息为原计划确认或行情叙述，只展示说明，不能转为交易指令')
             if mode == 'live' and signal.get('origin') == 'telegram_web':
                 raise ValueError('网页版采集目前仅支持模拟跟单，不能提交实盘订单')
             if settings['paused'] or not settings[mode + '_enabled']:
@@ -481,11 +513,16 @@ class FollowEngine:
         # 历史消息仅提供最新解析预览，不改原账本、确认计划或触发补单。@author wuyc
         from .parser import PARSER_VERSION
         channels = {c['id']: c for c in result['channels']}
-        for signal in result['signals']:
-            if (signal['status'] == 'historical' and not signal.get('approved_plan')
+        result['channels'].sort(key=lambda c: (0 if '三马' in c['title'] or c['id'].endswith(':sanma') else 1))
+        earlier = defaultdict(list)
+        for signal in sorted(result['signals'], key=signal_order):
+            if ((signal['status'] == 'historical' or (channels.get(signal['source_id'], {}).get('parser') == 'sanma' and signal['status'] != 'executed')) and not signal.get('approved_plan')
                     and signal.get('parsed', {}).get('version', 1) < PARSER_VERSION):
                 channel = channels.get(signal['source_id'], {})
                 signal['parsed_preview'] = parse_message(signal['text'], channel.get('parser', 'auto'))
+            preview = signal.get('parsed_preview', signal['parsed'])
+            link_sanma_context(preview, earlier[signal['source_id']], signal['message_time'], signal.get('reply_to'))
+            earlier[signal['source_id']].append({**signal, 'parsed': preview})
         zone = ZoneInfo(settings['stats_timezone'])
         rows = defaultdict(lambda: {'closed': 0, 'wins': 0, 'losses': 0, 'flat': 0, 'net_pnl': 0.0,
                                     'profit_pnl': 0.0, 'loss_pnl': 0.0, 'fees': 0.0})

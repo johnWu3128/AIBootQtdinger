@@ -195,7 +195,22 @@ def state():
                     'configured': bool(os.getenv('CUSTOM_API_KEY', ''))}
     from app.services.ai_failover import get_router
     result['ai']['failover'] = get_router().status()
+    from app.services.follow_trading.replay import ReplayManager
+    result['replays'] = ReplayManager(runtime.engine).state(g.user_id)
     return result
+
+
+@follow_bp.route('/replays', methods=['GET', 'POST'])
+@login_required
+@endpoint
+def historical_replay():
+    """本人老师的历史回放入口，独立于实时模拟和实盘账本。@author wuyc"""
+    from app.services.follow_trading.replay import ReplayManager
+    manager = ReplayManager(get_runtime().engine)
+    if request.method == 'POST':
+        return manager.start(g.user_id, body())
+    source = request.args.get('source_id', '')
+    return next((j for j in manager.state(g.user_id, details=True) if j['source_id'] == source), None)
 
 
 @follow_bp.route('/settings', methods=['POST'])

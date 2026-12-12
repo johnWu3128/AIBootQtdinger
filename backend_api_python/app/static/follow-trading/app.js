@@ -93,7 +93,7 @@
       const complete = data.statistics.filter(s=>s.source_id===c.id).reduce((a,s)=>({closed:a.closed+s.closed,wins:a.wins+s.wins,losses:a.losses+s.losses,flat:a.flat+s.flat}),{closed:0,wins:0,losses:0,flat:0});
       const recent = data.signals.filter(s=>s.source_id===c.id);
       const web = data.web_collector?.bindings.find(b=>b.source_id===c.id&&b.enabled), enabled=c.enabled||!!web;
-      return `<article class="source-card"><div class="source-title"><div class="avatar">${esc(c.parser==='aoying'?'熬':'三')}</div><div><h3>${esc(c.title)}</h3><p class="hint">${web?'网页版聊天 '+esc(web.peer):c.entity_id?'频道ID '+esc(c.entity_id):'尚未绑定聊天'}</p></div><span class="badge source-status ${enabled?'good':''}">${web?'网页版已启用':c.enabled?'API监听中':'未启用监听'}</span></div><div class="source-meta"><span>待确认 <strong>${recent.filter(s=>s.status==='review').length}</strong></span><span>完整平仓 <strong>${complete.closed}</strong></span><span>净胜率 <strong>${complete.closed?(complete.wins/complete.closed*100).toFixed(1)+'%':'—'}</strong></span><span>${(web?web.auto_paper:c.auto_paper)?'模拟自动跟随':'仅观察'}</span></div></article>`;
+      return `<article class="source-card"><div class="source-title"><div class="avatar">${esc(c.parser==='aoying'?'熬':'三')}</div><div><h3>${esc(c.title)}</h3><p class="hint">${web?'网页版聊天 '+esc(web.peer):c.entity_id?'频道ID '+esc(c.entity_id):'尚未绑定聊天'}</p></div><span class="badge source-status ${enabled?'good':''}">${web?'网页版已启用':c.enabled?'API监听中':'未启用监听'}</span></div><div class="source-meta"><span>待确认 <strong>${recent.filter(s=>signalStatus(s)==='review').length}</strong></span><span>完整平仓 <strong>${complete.closed}</strong></span><span>净胜率 <strong>${complete.closed?(complete.wins/complete.closed*100).toFixed(1)+'%':'—'}</strong></span><span>${(web?web.auto_paper:c.auto_paper)?'模拟自动跟随':'仅观察'}</span></div></article>`;
     }).join('');
     renderSignals(); renderPositions(); renderOrders(); renderStats(); renderTelegram(data.telegram); renderWebCollector();
     if (!formsReady) { fillForms(); formsReady = true; }
@@ -104,19 +104,77 @@
     const scrolls = new Map(preserveScroll ? [...board.querySelectorAll('[data-source-messages]')].map(el => [el.dataset.sourceMessages, el.scrollTop]) : []);
     const horizontal = preserveScroll ? board.scrollLeft : 0;
     const sentAt = signal => Number(signal.message_time) || 0;
+    const sequence = signal => Number(String(signal.message_id || '').split(':').pop()) || 0;
     const groups = new Map(data.channels.map(c => [c.id, {id:c.id, title:c.title, signals:[]}]));
     for (const signal of data.signals) {
       if (!groups.has(signal.source_id)) groups.set(signal.source_id, {id:signal.source_id, title:sourceName(signal.source_id), signals:[]});
-      if (filter === 'all' || signal.status === filter) groups.get(signal.source_id).signals.push(signal);
+      if (filter === 'all' || signalStatus(signal) === filter) groups.get(signal.source_id).signals.push(signal);
     }
     const columns = [...groups.values()];
-    for (const column of columns) column.signals.sort((a,b) => sentAt(b)-sentAt(a) || String(b.id).localeCompare(String(a.id)));
-    columns.sort((a,b) => sentAt(b.signals[0] || {})-sentAt(a.signals[0] || {}) || a.title.localeCompare(b.title, 'zh-CN'));
-    board.innerHTML = columns.length ? columns.map(column => `<section class="signal-column" aria-label="${esc(column.title)}的消息"><header class="signal-column-heading"><div class="signal-column-title"><h3>${esc(column.title)}</h3><span class="badge">${column.signals.length} 条</span></div><p>${column.signals.length ? '最新发送 '+esc(when(column.signals[0].message_time)) : '暂无符合筛选条件的消息'}</p></header><div class="signal-column-messages" data-source-messages="${esc(column.id)}" tabindex="0" aria-label="${esc(column.title)}的消息列表">${column.signals.length ? column.signals.map((s,i) => `<article class="signal-item" data-signal-id="${esc(s.id)}" data-message-time="${sentAt(s)}"><div><div class="signal-title">${i===0?'<span class="badge latest">本列最新</span>':''}${badge(s.status)}</div><div class="signal-time">发送于 ${esc(when(s.message_time))} · ${s.origin==='manual'?'手工验证':'Telegram'}</div><div class="signal-plan">${esc(s.parsed.symbol || '未指定标的')} ${s.parsed.side ? (s.parsed.side==='short'?'做空':'做多') : ''} · ${esc(actions[s.parsed.action])}${['reduce','add'].includes(s.parsed.action)?' '+qty(s.parsed.fraction*100)+'%':''}</div><div class="signal-text">${esc(s.text)}</div><div class="signal-reason">${esc(s.reason)}</div></div><button class="button secondary" data-plan="${esc(s.id)}">${s.status==='review'?'查看并确认':'查看计划'}</button></article>`).join('') : empty('暂无消息', filter==='all'?'启用该来源后，新消息会显示在此列。':'可切换“全部消息”查看该老师的其他消息。')}</div></section>`).join('') : empty('暂无监控来源', '先新增老师并绑定频道，新消息将按老师分别展示。');
+    for (const column of columns) column.signals.sort((a,b) => sentAt(b)-sentAt(a) || sequence(b)-sequence(a) || String(b.id).localeCompare(String(a.id)));
+    const sanmaFirst = c => /三马/.test(c.title) || /(^|:)sanma$/.test(c.id);
+    columns.sort((a,b) => Number(sanmaFirst(b))-Number(sanmaFirst(a)) || sentAt(b.signals[0] || {})-sentAt(a.signals[0] || {}) || a.title.localeCompare(b.title, 'zh-CN'));
+    board.innerHTML = columns.length ? columns.map(column => `<section class="signal-column" aria-label="${esc(column.title)}的消息"><header class="signal-column-heading"><div class="signal-column-title"><h3>${esc(column.title)}</h3><span class="badge">${column.signals.length} 条</span></div><p>${column.signals.length ? '最新发送 '+esc(when(column.signals[0].message_time)) : '暂无符合筛选条件的消息'}</p></header><div class="signal-column-messages" data-source-messages="${esc(column.id)}" tabindex="0" aria-label="${esc(column.title)}的消息列表">${column.signals.length ? column.signals.map((s,i) => `<article class="signal-item" data-signal-id="${esc(s.id)}" data-message-time="${sentAt(s)}"><div><div class="signal-title">${i===0?'<span class="badge latest">本列最新</span>':''}${badge(signalStatus(s))}</div><div class="signal-time">发送于 ${esc(when(s.message_time))} · ${s.origin==='manual'?'手工验证':'Telegram'}</div><div class="signal-plan">${esc(signalPlan(s).symbol || '未指定标的')} ${signalPlan(s).side ? (signalPlan(s).side==='short'?'做空':'做多') : ''} · ${esc(actions[signalPlan(s).action])}${['reduce','add'].includes(signalPlan(s).action)?' '+qty(signalPlan(s).fraction*100)+'%':''}</div><div class="signal-text">${esc(s.text)}</div><div class="signal-reason">${esc(isObservation(s)?signalPlan(s).summary:s.reason)}</div>${signalMeaning(s)}${replayMessage(s)}</div><button class="button secondary" data-plan="${esc(s.id)}">${isObservation(s)?'查看说明':s.status==='review'?'查看并确认':'查看计划'}</button></article>`).join('') : empty('暂无消息', filter==='all'?'启用该来源后，新消息会显示在此列。':'可切换“全部消息”查看该老师的其他消息。')}</div>${replaySummary(column.id)}</section>`).join('') : empty('暂无监控来源', '先新增老师并绑定频道，新消息将按老师分别展示。');
     for (const el of board.querySelectorAll('[data-source-messages]')) el.scrollTop = scrolls.get(el.dataset.sourceMessages) || 0;
     board.scrollLeft = horizontal;
   }
+  /** 当前语义预览独立于已有成交记录；确认和叙述不生成新交易。@author wuyc */
+  function signalPlan(signal) { return signal.parsed_preview || signal.parsed; }
+  /** 确认和叙述只展示，旧的待确认标记不再提供交易入口。@author wuyc */
+  function isObservation(signal) { const p=signalPlan(signal); return p.action==='ignore'&&['confirmation','commentary'].includes(p.message_role); }
+  /** 已发生的成交状态保留，尚未执行的说明消息显示为只观察。@author wuyc */
+  function signalStatus(signal) { return isObservation(signal)&&['review','ready'].includes(signal.status)?'ignored':signal.status; }
+  /** 明确显示消息作用及所关联原计划的发送时间。@author wuyc */
+  function signalMeaning(signal) {
+    const p = signalPlan(signal), label = {opening:'开仓指令', confirmation:'原计划确认 · 不交易', commentary:'行情叙述 · 不交易', management:'仓位管理指令'}[p.message_role];
+    return label ? `<div class="replay-message"><strong>${esc(label)}</strong><p>${esc(p.summary)}</p>${p.context_message_time?`<p>关联原计划：${esc(when(p.context_message_time))}</p>`:''}</div>` : '';
+  }
   $('signal-filter').addEventListener('change', () => data && renderSignals(false));
+  /** 每列显示独立的历史回放账户汇总，未平仓和缺失消息不进入胜率。@author wuyc */
+  function replaySummary(source) {
+    const job = (data.replays || []).find(j => j.source_id === source), s = job?.summary;
+    const state = {running:'后台回放中',completed:'回放已完成',failed:'回放失败'}[job?.status] || '尚未回放';
+    return `<footer class="replay-summary"><div class="signal-column-title"><strong>历史模拟汇总</strong><span class="badge">${state}</span></div>${s ? `<div class="replay-numbers"><span>总胜率<strong>${s.closed ? Number(s.win_rate).toFixed(1)+'%' : '—'}</strong></span><span>已平仓净盈亏<strong>${pnl(s.net_pnl)}</strong></span></div><p>盈利 ${s.wins} / 亏损 ${s.losses} / 保本 ${s.flat} · 共 ${s.closed} 笔</p><p>未平 ${s.open} · 挂单 ${s.pending} · 排除 ${s.excluded} 条</p><p>回放截止 ${esc(when(job.result_end))}</p>` : '<p>按原始消息时间与 OKX 历史行情逐分钟回放。</p>'}${job?.status==='failed'?`<p class="negative">${esc(job.error)}</p>`:''}<button class="button secondary" data-replay="${esc(source)}">设置 / 查看逐笔回放</button><p class="hint">仅已采集消息；与实时模拟及实盘分账。${s?'未计资金费，历史表现不代表未来。':''}</p></footer>`;
+  }
+  function replayMessage(signal) {
+    const job = (data.replays || []).find(j => j.source_id === signal.source_id);
+    const row = job?.messages?.find(r => r.signal_id === signal.id);
+    if (!row) return '';
+    const labels = {observed:'无交易指令',excluded:'未纳入统计',waiting:'等待完整行情',pending:'已回放挂单',filled:'已回放成交',applied:'已回放后续动作',unfilled:'未成交'};
+    return `<div class="replay-message"><strong>历史回放 · ${esc(labels[row.status] || row.status)}</strong><p>${esc(row.reason)}</p><button class="button secondary" data-replay="${esc(signal.source_id)}" data-replay-signal="${esc(signal.id)}">该消息的成交 / 盈亏</button></div>`;
+  }
+  let replaySource = null, replaySignal = null, replayDetail = null;
+  /** 回放详情只展示服务器账本结果，价格与时间不接受浏览器改写。 */
+  async function openReplay(source, signal = null) {
+    replaySource = source; replaySignal = signal;
+    $('replay-title').textContent = sourceName(source) + ' · 历史模拟回放';
+    replayDetail = await api('/replays?source_id=' + encodeURIComponent(source));
+    $('replay-days').value = replayDetail?.config.days || 7;
+    $('replay-policy').value = replayDetail?.config.tp_policy || 'strict';
+    $('replay-auto').checked = replayDetail?.config.auto_refresh !== false;
+    renderReplayDetail();
+    if (!$('replay-dialog').open) $('replay-dialog').showModal();
+  }
+  function renderReplayDetail() {
+    const job = replayDetail, result = job?.result, s = result?.summary;
+    $('run-replay').disabled = job?.status === 'running';
+    $('run-replay').textContent = job?.status === 'running' ? '后台计算中…' : '按设置运行历史模拟';
+    $('replay-status').textContent = !job ? '首次回放将使用当前跟单设置的本金、保证金上限、最大杠杆、手续费和滑点。' :
+      job.status === 'running' ? '后台正在读取 OKX 历史分钟行情，可关闭本窗口，稍后刷新结果。下方若有结果，为上次完成的回放。' :
+      job.status === 'failed' ? job.error : `完成于 ${when(job.completed_at)}；范围 ${when(result?.start || job.start)} 至 ${when(job.result_end)}。`;
+    if (!result) { $('replay-results').innerHTML = empty('尚无完成的历史回放', '不会将历史消息补发到当前账户。'); return; }
+    const messages = result.messages.filter(r=>!replaySignal || r.signal_id===replaySignal);
+    const ids = new Set(messages.flatMap(r=>r.cycle_ids));
+    const positions = [...result.cycles.map(c=>({...c,closed:true})), ...result.positions];
+    const cycles = positions.filter(c=>!replaySignal || ids.has(c.id)).sort((a,b)=>b.opened_at-a.opened_at);
+    $('replay-results').innerHTML = `<div class="notice">本金 ${money(result.settings.initial_balance)} USDT / 最大 ${qty(result.settings.max_leverage)} 倍 / 单次保证金上限 ${qty(result.settings.margin_pct)}% / 单边手续费 ${qty(result.settings.fee_rate*100)}% / 单边滑点 ${qty(result.settings.slippage*100)}%。</div><div class="replay-totals"><strong>总胜率 ${s.closed?Number(s.win_rate).toFixed(1)+'%':'—'}</strong><span>盈利 ${s.wins} / 亏损 ${s.losses} / 保本 ${s.flat}（完整平仓 ${s.closed} 笔）</span><span>已平仓净盈亏 ${pnl(s.net_pnl)} USDT</span><span>已平仓手续费 ${money(s.fees)} USDT · 未平浮盈亏 ${pnl(s.unrealized_pnl)} USDT</span></div><p class="hint">仅回放本网站已保存的消息，不代表频道完整历史。缺少头仓、歧义指令、消息编辑和行情缺口均不猜测；未平仓不计胜率。分钟K线触价模拟，不含资金费、真实盘口深度及交易所维持保证金规则。${replaySignal?'当前仅显示所选消息关联的交易；上方汇总仍为该老师全部回放结果。':''}</p><h3>逐笔交易与盈亏</h3>${cycles.length?cycles.map(c=>`<details class="replay-cycle"><summary>${esc(c.symbol)} · ${c.side==='short'?'空':'多'} · ${esc(when(c.opened_at))} · ${c.closed?({'win':'盈利','loss':'亏损','flat':'保本'}[c.outcome]):'尚未平仓'} · ${pnl(c.net_pnl)} USDT</summary><p>止损 ${money(c.stop_loss)} / 开仓均价 ${money(c.average)} / 累计手续费 ${money(c.fees)} / 同分钟路径歧义 ${c.ambiguous_bars} 次</p>${c.closed?'':`<p>剩余 ${qty(c.quantity)}，未平浮盈亏 ${pnl(c.unrealized_pnl)} USDT（不计胜率）</p>`}<p class="hint">${esc(c.assumptions.join('；'))}</p><div class="table-wrap">${table(['行情时间','动作','模拟成交价','数量','手续费','原因'],c.fills.map(f=>[esc(when(f.time)),f.action==='open'?'开仓':'平仓',money(f.price),qty(f.quantity),money(f.fee),esc(f.reason || '独立入场档位')]),'无成交')}</div></details>`).join(''):empty('没有符合条件的成交','查看下方每条消息的排除原因，或等待挂单触发。')}<h3>消息覆盖与未统计原因</h3>${table(['发送时间','回放处理','说明'],messages.sort((a,b)=>b.message_time-a.message_time).map(r=>[esc(when(r.message_time)),esc({observed:'观察',excluded:'排除',waiting:'等待',pending:'挂单',filled:'成交',applied:'已处理',unfilled:'未成交'}[r.status]||r.status),esc(r.reason)+(r.context_message_time?'<small>关联原计划：'+esc(when(r.context_message_time))+'</small>':'')+(r.entry_legs?.length?'<small>'+r.entry_legs.map(l=>esc(l.kind==='market'?'市价':money(l.price))+'：'+esc({pending:'待触发',filled:'已成交',cancelled:'已撤销',expired:'已过期',rejected:'已拒绝'}[l.status]||l.status)+(l.fill_price?' @ '+money(l.fill_price):'')).join(' / ')+'</small>':'')+(r.assumptions?.length?'<small>'+esc(r.assumptions.join('；'))+'</small>':'')]),'所选范围内没有已采集消息')}`;
+  }
+  $('signals').addEventListener('click', e => { const b=e.target.closest('[data-replay]'); if(b) action(()=>openReplay(b.dataset.replay, b.dataset.replaySignal || null)); });
+  $('run-replay').addEventListener('click', () => action(async()=>{
+    await api('/replays',{source_id:replaySource,days:Number($('replay-days').value),tp_policy:$('replay-policy').value,auto_refresh:$('replay-auto').checked});
+    replayDetail=await api('/replays?source_id='+encodeURIComponent(replaySource)); renderReplayDetail(); await refresh(); toast('已启动独立历史回放，计算完成后显示逐笔结果');
+  }));
+  $('refresh-replay').addEventListener('click', () => action(async()=>{ replayDetail=await api('/replays?source_id='+encodeURIComponent(replaySource)); renderReplayDetail(); await refresh(); }));
   $('signals').addEventListener('click', e => { const b=e.target.closest('[data-plan]'); if(b) openPlan(b.dataset.plan); });
   function renderPositions() {
     $('wallets').innerHTML = data.wallets.length ? data.wallets.map(w=>`<article class="wallet"><h3>${esc(sourceName(w.source_id))}</h3><div class="wallet-balance">${money(w.equity)} <small class="muted">USDT</small></div><dl><dt>初始分配本金</dt><dd>${money(w.initial_balance)}</dd><dt>可用资金</dt><dd>${money(w.cash)}</dd><dt>已占用保证金</dt><dd>${money(w.used_margin)}</dd><dt>持仓浮动盈亏</dt><dd>${pnl(w.unrealized_pnl)}</dd><dt>累计手续费</dt><dd>${money(w.fees)}</dd></dl></article>`).join('') : empty('账户将在首次执行时创建', `每位来源初始分配 ${money(data.settings.initial_balance)} USDT。`);
@@ -247,7 +305,15 @@
   /** 展示分批入场与共享保护条件；历史预览不会改动原订单。@author wuyc */
   function openPlan(id) {
     selectedSignal=data.signals.find(s=>s.id===id);if(!selectedSignal)return;
-    const s=selectedSignal,p=s.approved_plan||s.parsed_preview||s.parsed;
+    const s=selectedSignal;
+    if(isObservation(s)){
+      const meaning=signalPlan(s);
+      $('meaning-summary').textContent=meaning.summary;
+      $('meaning-context').textContent=meaning.context_message_time?'关联原计划：'+when(meaning.context_message_time):'未找到更早的对应开仓计划；此消息仍只作说明。';
+      $('meaning-raw').textContent=s.text;
+      $('meaning-dialog').showModal();return;
+    }
+    const p=s.approved_plan||s.parsed_preview||s.parsed;
     $('plan-reason').textContent=s.reason+(s.parsed_preview?'；已按最新规则重新解析，仅供核对':'');
     $('plan-raw').textContent=s.text;
     $('plan-action').value=Object.hasOwn(actions,p.action)&&!['snapshot','ignore'].includes(p.action)?p.action:'open';

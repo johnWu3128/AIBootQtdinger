@@ -37,6 +37,8 @@ class Runtime:
                 self.engine.tick()
                 from .live import tick_live
                 tick_live(self.engine)
+                from .replay import ReplayManager
+                ReplayManager(self.engine).refresh_due()
             except Exception as exc:
                 self.engine.last_error = '跟单工作线程：' + type(exc).__name__
             time.sleep(5)

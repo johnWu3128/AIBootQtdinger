@@ -6,6 +6,9 @@ COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
 COPY app/services/email_service.py /app/app/services/email_service.py
 COPY app/services/follow_trading/engine.py /app/app/services/follow_trading/engine.py
 COPY app/services/follow_trading/parser.py /app/app/services/follow_trading/parser.py
+COPY app/services/follow_trading/history.py /app/app/services/follow_trading/history.py
+COPY app/services/follow_trading/replay.py /app/app/services/follow_trading/replay.py
+COPY app/services/follow_trading/runtime.py /app/app/services/follow_trading/runtime.py
 COPY app/services/follow_trading/web_collector.py /app/app/services/follow_trading/web_collector.py
 COPY app/services/follow_trading/web_browser.py /app/app/services/follow_trading/web_browser.py
 COPY app/static/follow-trading/ /app/app/static/follow-trading/
