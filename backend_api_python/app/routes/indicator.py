@@ -24,6 +24,7 @@ from app.utils.db import get_db_connection
 from app.utils.logger import get_logger
 from app.utils.auth import login_required
 from app.services.indicator_params import IndicatorCaller, IndicatorParamsParser
+from app.services.user_ai import AIConfigurationError
 from app.services.indicator_translator import (
     translate_indicator,
     SUPPORTED_LANGUAGES as _SUPPORTED_LANGUAGES_FOR_TRANSLATE,
@@ -1054,7 +1055,8 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
         """Use unified LLMService to support all configured providers (OpenRouter, OpenAI, Grok, etc.)."""
         from app.services.llm import LLMService
         
-        llm = LLMService()
+        # SSE执行时请求上下文已结束，显式传递已认证用户。@author wuyc
+        llm = LLMService(user_id=user_id)
         
         # Get provider and model from env config (no frontend override)
         current_provider = llm.provider
@@ -1143,7 +1145,7 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
     def _repair_code_via_llm(bad_code: str, validation: Dict[str, Any]) -> str:
         from app.services.llm import LLMService
 
-        llm = LLMService()
+        llm = LLMService(user_id=user_id)
         current_model = llm.get_code_generation_model()
         current_api_key = llm.get_api_key()
         if not current_api_key:
@@ -1195,6 +1197,8 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
     def _generate_final_code() -> tuple[str, Dict[str, Any]]:
         try:
             code_text = _generate_code_via_llm()
+        except AIConfigurationError:
+            raise
         except Exception as e:
             logger.error(f"ai_generate LLM failed, fallback to template. Error: {type(e).__name__}: {e}")
             code_text = _template_code()
@@ -1217,6 +1221,8 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
         logger.warning("ai_generate produced code needing auto-fix: %s", _format_validation_issues(validation))
         try:
             repaired = _repair_code_via_llm(code_text, validation)
+        except AIConfigurationError:
+            raise
         except Exception as e:
             logger.error(f"ai_generate auto-fix failed, returning first pass. Error: {type(e).__name__}: {e}")
             debug = {
@@ -1296,6 +1302,14 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
     # Capture user_id before generator runs (generator executes outside request context)
     user_id = g.user_id
     def stream():
+        from app.services.llm import LLMService
+        # 缺少本人模型配置时先拒绝，避免扣费或静默返回模板。@author wuyc
+        try:
+            LLMService(user_id=user_id).get_default_model()
+        except AIConfigurationError as exc:
+            yield "data: " + json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
         from app.services.billing_service import get_billing_service
         billing = get_billing_service()
         ok, msg = billing.check_and_consume(
@@ -1309,7 +1323,12 @@ Return **only** valid Python source: **no** markdown fences, **no** ` ``` `, **n
             yield "data: [DONE]\n\n"
             return
 
-        code_text, debug_info = _generate_final_code()
+        try:
+            code_text, debug_info = _generate_final_code()
+        except AIConfigurationError as exc:
+            yield "data: " + json.dumps({"error": str(exc)}, ensure_ascii=False) + "\n\n"
+            yield "data: [DONE]\n\n"
+            return
 
         yield "data: " + json.dumps({"debug": debug_info}, ensure_ascii=False) + "\n\n"
 

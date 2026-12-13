@@ -1,0 +1,22 @@
+# 仅发布个人AI配置与身份隔离；保留浏览器及其他服务。@author wuyc
+ARG BACKEND_BASE=localhost/quantdinger-follow-backend:discovery-20261213T085240Z
+FROM ${BACKEND_BASE}
+COPY app/routes/__init__.py /app/app/routes/__init__.py
+COPY app/routes/backtest.py /app/app/routes/backtest.py
+COPY app/routes/fast_analysis.py /app/app/routes/fast_analysis.py
+COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
+COPY app/routes/market.py /app/app/routes/market.py
+COPY app/routes/settings.py /app/app/routes/settings.py
+COPY app/routes/indicator.py /app/app/routes/indicator.py
+COPY app/services/user_ai.py /app/app/services/user_ai.py
+COPY app/services/llm.py /app/app/services/llm.py
+COPY app/services/ai_failover.py /app/app/services/ai_failover.py
+COPY app/services/fast_analysis.py /app/app/services/fast_analysis.py
+COPY app/services/experiment/runner.py /app/app/services/experiment/runner.py
+COPY app/services/trading_executor.py /app/app/services/trading_executor.py
+COPY app/static/follow-trading/nav.js /app/app/static/follow-trading/nav.js
+COPY app/static/follow-trading/shell.js /app/app/static/follow-trading/shell.js
+COPY app/static/follow-trading/ai-settings.html /app/app/static/follow-trading/ai-settings.html
+COPY app/static/follow-trading/ai-settings.js /app/app/static/follow-trading/ai-settings.js
+COPY tests/test_user_ai.py tests/test_ai_failover.py /app/tests/
+COPY app/static/follow-trading/app.js app/static/follow-trading/index.html /app/app/static/follow-trading/

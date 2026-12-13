@@ -172,7 +172,7 @@ def asset(name):
     """提供工作台资源；不暴露账本目录。"""
     if name not in ('app.js', 'app.css', 'nav.js', 'brand-logo.svg', 'brand-mark.svg',
                     'discover.js', 'discover.css', 'rational.js', 'rational.css', 'rational-data.json',
-                    'shell.js', 'shell.css', 'project.js'):
+                    'shell.js', 'shell.css', 'project.js', 'ai-settings.js'):
         return '', 404
     response = send_from_directory(WEB, name)
     response.headers['Cache-Control'] = 'no-cache'
@@ -311,12 +311,19 @@ def state():
     result['web_collector'] = web_collector().status(g.user_id)
     import os
     result['live_allowed'] = os.getenv('FOLLOW_ALLOW_LIVE_TRADING', 'false').lower() == 'true'
-    result['ai'] = {'provider': os.getenv('LLM_PROVIDER', ''),
-                    'base_url': os.getenv('CUSTOM_API_URL', ''),
-                    'model': os.getenv('CUSTOM_MODEL', ''),
-                    'configured': bool(os.getenv('CUSTOM_API_KEY', ''))}
-    from app.services.ai_failover import get_router
-    result['ai']['failover'] = get_router().status()
+    # 普通用户只看到自己的模型状态，管理员备用路由不向其他账号暴露。@author wuyc
+    from app.services.llm import LLMService
+    from app.services.user_ai import AIConfigurationError, load_config
+    try:
+        service = LLMService()
+        config, user = load_config(g.user_id)
+        result['ai'] = {'provider': service.provider.value, 'base_url': service.get_base_url(),
+                        'model': service.get_default_model(), 'configured': bool(service.get_api_key())}
+        if config is None and user['role'] == 'admin':
+            from app.services.ai_failover import get_router
+            result['ai']['failover'] = get_router().status()
+    except AIConfigurationError:
+        result['ai'] = {'configured': False, 'model': '', 'provider': '', 'base_url': ''}
     from app.services.follow_trading.replay import ReplayManager
     result['replays'] = ReplayManager(runtime.engine).state(g.user_id)
     return result

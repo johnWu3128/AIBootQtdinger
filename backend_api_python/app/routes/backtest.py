@@ -15,7 +15,8 @@ from app.utils.logger import get_logger
 from app.utils.db import get_db_connection
 from app.utils.auth import login_required
 from app.utils.safe_exec import validate_code_safety
-import requests
+from app.services.llm import LLMService
+from app.services.user_ai import AIConfigurationError
 
 logger = get_logger(__name__)
 
@@ -42,20 +43,6 @@ def _backtest_range_limit(timeframe: str, start_date: datetime) -> tuple[datetim
     if tf in ['15m', '30m']:
         return _add_months(start_date, 12), '1 year'
     return _add_months(start_date, 36), '3 years'
-
-
-def _openrouter_base_and_key() -> tuple[str, str]:
-    from app.config import APIKeys
-    # Use APIKeys to get the key (handles env var + config cache properly)
-    key = APIKeys.OPENROUTER_API_KEY or ""
-    base = os.getenv("OPENROUTER_BASE_URL", "").strip()
-    if not base:
-        api_url = os.getenv("OPENROUTER_API_URL", "").strip()
-        if api_url.endswith("/chat/completions"):
-            base = api_url[: -len("/chat/completions")]
-    if not base:
-        base = "https://openrouter.ai/api/v1"
-    return base, key
 
 
 def _normalize_lang(lang: str | None) -> str:
@@ -725,14 +712,10 @@ def ai_analyze_backtest_runs():
         if not runs:
             return jsonify({'code': 0, 'msg': 'runs not found', 'data': None}), 404
 
-        # OpenRouter (optional)
-        base_url, api_key = _openrouter_base_and_key()
-        if not api_key:
-            analysis = _heuristic_ai_advice(runs, lang)
-            return jsonify({'code': 1, 'msg': 'OK', 'data': {'analysis': analysis, 'mode': 'heuristic', 'lang': lang}})
-
-        model = (os.getenv("OPENROUTER_MODEL", "openai/gpt-4o-mini") or "").strip() or "openai/gpt-4o-mini"
-        temperature = float(os.getenv("OPENROUTER_TEMPERATURE", "0.4") or 0.4)
+        # 回测建议同样使用当前用户私有模型，缺少配置时明确停止。@author wuyc
+        service = LLMService()
+        model = service.get_default_model()
+        temperature = 0.4
 
         output_lang_map = {
             "zh-CN": "Simplified Chinese",
@@ -781,46 +764,16 @@ def ai_analyze_backtest_runs():
             ]
         }
 
-        resp = requests.post(
-            f"{base_url}/chat/completions",
-            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model,
-                "temperature": temperature,
-                "stream": False,
-                "messages": [
-                    {"role": "system", "content": system_prompt},
-                    {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
-                ],
-            },
-            timeout=30,
-        )
-        try:
-            resp.raise_for_status()
-            j = resp.json()
-            content = (((j.get("choices") or [{}])[0]).get("message") or {}).get("content") or ""
-            analysis = content.strip()
-            if not analysis:
-                analysis = _heuristic_ai_advice(runs, lang)
-                return jsonify({'code': 1, 'msg': 'OK', 'data': {'analysis': analysis, 'mode': 'heuristic_fallback', 'lang': lang}})
-            return jsonify({'code': 1, 'msg': 'OK', 'data': {'analysis': analysis, 'mode': 'llm', 'lang': lang}})
-        except requests.exceptions.RequestException as e:
-            # Do not fail the whole endpoint if LLM provider is misconfigured or rate-limited.
-            logger.error(f"OpenRouter request failed, falling back to heuristic: {e}")
-            analysis = _heuristic_ai_advice(runs, lang)
-            return jsonify(
-                {
-                    'code': 1,
-                    'msg': 'OK',
-                    'data': {
-                        'analysis': analysis,
-                        'mode': 'heuristic_fallback',
-                        'lang': lang,
-                        'llmError': str(e),
-                    },
-                }
-            )
+        analysis = service.call_llm_api([
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": json.dumps(user_payload, ensure_ascii=False)},
+        ], model=model, temperature=temperature, use_json_mode=False)
+        if not analysis or not analysis.strip():
+            raise AIConfigurationError('模型没有返回分析结果，请检查系统配置')
+        return jsonify({'code': 1, 'msg': 'OK', 'data': {'analysis': analysis.strip(), 'mode': 'llm', 'lang': lang}})
 
+    except AIConfigurationError as exc:
+        return jsonify({'code': 0, 'msg': str(exc), 'data': {'settings_path': '/system-config'}}), 409
     except Exception as e:
         logger.error(f"ai_analyze_backtest_runs failed: {e}")
         logger.error(traceback.format_exc())

@@ -70,7 +70,7 @@ PROVIDER_CONFIGS = {
 class LLMService:
     """LLM provider wrapper with multi-provider support."""
 
-    def __init__(self, provider: str = None):
+    def __init__(self, provider: str = None, user_id: int = None, system: bool = False):
         """
         Initialize LLM service.
 
@@ -78,10 +78,23 @@ class LLMService:
             provider: Override the default provider (openrouter, openai, google, deepseek, grok, custom, minimax)
         """
         self._provider_override = provider
+        self._user_id = user_id
+        self._system = system
+
+    def _personal_config(self):
+        """每次按当前身份读取配置；共享LLM单例不缓存任何用户密钥。@author wuyc"""
+        if self._system:
+            return None
+        from app.services.user_ai import current_owner, load_config
+        config, _ = load_config(current_owner(self._user_id))
+        return config
 
     @property
     def provider(self) -> LLMProvider:
         """Get the active LLM provider."""
+        personal = self._personal_config()
+        if personal is not None:
+            return LLMProvider(personal['provider'])
         if self._provider_override:
             try:
                 return LLMProvider(self._provider_override.lower())
@@ -122,6 +135,9 @@ class LLMService:
 
     def get_api_key(self, provider: LLMProvider = None) -> str:
         """Get API key for the specified provider."""
+        personal = self._personal_config()
+        if personal is not None:
+            return personal['api_key'] if provider is None or provider.value == personal['provider'] else ''
         p = provider or self.provider
         
         key_map = {
@@ -137,6 +153,9 @@ class LLMService:
 
     def get_base_url(self, provider: LLMProvider = None) -> str:
         """Get base URL for the specified provider."""
+        personal = self._personal_config()
+        if personal is not None:
+            return personal['base_url'] if provider is None or provider.value == personal['provider'] else ''
         p = provider or self.provider
         config = load_addon_config()
         
@@ -154,6 +173,9 @@ class LLMService:
 
     def get_default_model(self, provider: LLMProvider = None) -> str:
         """Get default model for the specified provider."""
+        personal = self._personal_config()
+        if personal is not None:
+            return personal['model']
         p = provider or self.provider
         config = load_addon_config()
         
@@ -167,6 +189,9 @@ class LLMService:
 
     def get_code_generation_model(self, provider: LLMProvider = None) -> str:
         """Get model for AI code generation; fallback to provider default when unset."""
+        personal = self._personal_config()
+        if personal is not None:
+            return personal.get('code_model') or personal['model']
         model = os.getenv('AI_CODE_GEN_MODEL', '').strip()
         if model:
             return model
@@ -226,7 +251,7 @@ class LLMService:
                 error_msg = f"{error_msg}: {err_text}"
 
             # OpenRouter targeted hints
-            if "openrouter" in (base_url or "").lower():
+            if "openrouter" in (base_url or "").lower() and self._personal_config() is None:
                 from app.config.api_keys import APIKeys
                 if not APIKeys.OPENROUTER_API_KEY:
                     error_msg += ". OPENROUTER_API_KEY 未配置，请在 backend_api_python/.env 中设置"
@@ -371,6 +396,9 @@ class LLMService:
                      use_fallback: bool = True, provider: LLMProvider = None,
                      use_json_mode: bool = True, try_alternative_providers: bool = True) -> str:
         """主模型故障时经官方Codex备用通道调用，恢复后自动切回。@author wuyc"""
+        personal = self._personal_config()
+        if personal is not None:
+            return self._call_personal(messages, personal, model, temperature, use_json_mode)
         from app.services.ai_failover import get_router, is_primary, bridge_request
         if is_primary(self, model, provider):
             router = get_router()
@@ -381,6 +409,20 @@ class LLMService:
                                        timeout=190)['answer'])
         return self._call_llm_api_direct(messages, model, temperature, use_fallback, provider,
                                          use_json_mode, try_alternative_providers)
+
+    def _call_personal(self, messages, config, model, temperature, use_json_mode):
+        """私有配置只访问自己的接口和模型；禁止跨服务商或管理员Codex兜底。@author wuyc"""
+        from app.services.user_ai import AIConfigurationError
+        selected = config.get('code_model') if model == config.get('code_model') else config['model']
+        selected = selected or config['model']
+        try:
+            if config['provider'] == 'google':
+                return self._call_google_gemini(messages, selected, temperature, config['api_key'], config['base_url'], 120)
+            return self._call_openai_compatible(messages, selected, temperature, config['api_key'], config['base_url'], 120,
+                                                 use_json_mode=use_json_mode)
+        except Exception:
+            # 第三方异常可能含Authorization、请求地址或密钥，禁止原样进入历史与日志。@author wuyc
+            raise AIConfigurationError('个人AI模型调用失败，请在系统配置中检查地址、模型、密钥及余额') from None
 
     def _call_llm_api_direct(self, messages: list, model: str = None, temperature: float = 0.7,
                      use_fallback: bool = True, provider: LLMProvider = None,
@@ -406,6 +448,9 @@ class LLMService:
             2. Otherwise, use the configured LLM_PROVIDER with normalized model name
             3. Fall back to provider's default model if model name is incompatible
         """
+        personal = self._personal_config()
+        if personal is not None:
+            return self._call_personal(messages, personal, model, temperature, use_json_mode)
         # Smart provider detection: if model specifies a provider and we have its API key, use it
         if model and not provider:
             detected_provider = self._detect_provider_from_model(model)
@@ -625,6 +670,9 @@ class LLMService:
             default_structure['report'] = f"Failed to parse analysis result JSON. Raw output (partial): {response_text[:500] if response_text else 'N/A'}"
             return default_structure
         except Exception as e:
+            from app.services.user_ai import AIConfigurationError
+            if isinstance(e, AIConfigurationError):
+                raise
             logger.error(f"LLM call failed: {str(e)}")
             default_structure['report'] = f"Analysis failed: {str(e)}"
             return default_structure

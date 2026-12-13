@@ -3245,6 +3245,19 @@ class TradingExecutor:
         amc = ai_model_config if isinstance(ai_model_config, dict) else {}
         tc = trading_config if isinstance(trading_config, dict) else {}
 
+        # AI身份由策略所有者确定，查询失败时禁止回落到管理员。@author wuyc
+        try:
+            with get_db_connection() as db:
+                cur = db.cursor()
+                cur.execute("SELECT user_id FROM qd_strategies_trading WHERE id = %s", (strategy_id,))
+                owner = cur.fetchone()
+                cur.close()
+            if not owner or not owner.get('user_id'):
+                return False, {"ai_decision": "", "reason": "missing_ai_owner"}
+            user_id = int(owner['user_id'])
+        except Exception:
+            return False, {"ai_decision": "", "reason": "ai_owner_lookup_failed"}
+
         # Market for AnalysisService. Live trading executor is Crypto-focused.
         market = str(amc.get("market") or amc.get("analysis_market") or "Crypto").strip() or "Crypto"
 
@@ -3261,16 +3274,6 @@ class TradingExecutor:
             from app.services.billing_service import get_billing_service
             billing = get_billing_service()
             if billing.is_billing_enabled():
-                user_id = 1
-                try:
-                    with get_db_connection() as db:
-                        cur = db.cursor()
-                        cur.execute("SELECT user_id FROM qd_strategies_trading WHERE id = ?", (strategy_id,))
-                        row = cur.fetchone()
-                        cur.close()
-                    user_id = int((row or {}).get('user_id') or 1)
-                except Exception:
-                    pass
                 ok, msg = billing.check_and_consume(
                     user_id=user_id,
                     feature='ai_analysis',
@@ -3286,7 +3289,7 @@ class TradingExecutor:
             from app.services.fast_analysis import get_fast_analysis_service
 
             service = get_fast_analysis_service()
-            result = service.analyze(market, symbol, language, model=model)
+            result = service.analyze(market, symbol, language, model=model, user_id=user_id)
 
             if isinstance(result, dict) and result.get("error"):
                 return False, {"ai_decision": "", "reason": "analysis_error", "analysis_error": str(result.get("error") or "")}

@@ -222,6 +222,8 @@
     $('live-enabled').disabled=!data.live_allowed;
     $('ai-info').innerHTML=`<dt>接口</dt><dd>${esc(data.ai.base_url||'未配置')}</dd><dt>模型</dt><dd>${esc(data.ai.model||'未配置')}</dd><dt>密钥</dt><dd>${data.ai.configured?'已配置（不回显）':'未配置'}</dd>`;
     const route=data.ai.failover||{};
+    // 管理员备用账号仅在管理员仍使用全站配置时显示。@author wuyc
+    $('ai-route-badge').closest('.panel').classList.toggle('hidden', !data.ai.failover);
     $('ai-route-badge').textContent=route.active==='codex'?'Codex 备用中':'Claude 主用';
     $('ai-route-state').textContent=`自动备用${route.enabled?'已启用':'已关闭'}。${route.active==='codex'?`每${route.probe_seconds}秒检测Claude，连续成功${route.recovery_successes}/${route.recovery_required}次后切回。`:'Claude可用时优先使用主模型。'}${route.last_failure||''}${route.last_codex_error||''}`;
     if(!codexEnabledTouched)$('codex-enabled').checked=!!route.enabled;
@@ -236,7 +238,7 @@
   $('logout-tg').addEventListener('click',()=>action(async()=>{if(!window.confirm('退出本网站的Telegram会话并停止频道监听？'))return;renderTelegram(await api('/telegram/logout',{}));formsReady=false;await refresh();toast('网站会话已退出');}));
   $('password-form').addEventListener('submit',e=>{e.preventDefault();action(async()=>{const password=$('tg-password').value;$('tg-password').value='';renderTelegram(await api('/telegram/password',{password}));});});
   $('load-dialogs').addEventListener('click',()=>action(async()=>{dialogs=await api('/telegram/dialogs');formsReady=false;await refresh();toast(`已读取 ${dialogs.length} 个本人频道/群组`);}));
-  $('test-ai').addEventListener('click',()=>action(async()=>{$('test-ai').disabled=true;$('ai-result').textContent='正在进行真实模型调用…';try{const result=await api('/ai/test',{});$('ai-result').textContent=`调用成功 · ${result.actual_provider==='codex'?'Codex账号备用':result.model} · ${result.answer}`;await refresh();}finally{$('test-ai').disabled=false;}}));
+  $('test-ai').addEventListener('click',()=>action(async()=>{$('test-ai').disabled=true;$('ai-result').textContent='正在进行真实模型调用…';try{const result=await api('/test',{},'/api/settings/my-ai');$('ai-result').textContent=`当前账号模型连接成功 · ${result.model}`;await refresh();}finally{$('test-ai').disabled=false;}}));
   $('open-message').addEventListener('click',()=>{$('message-dialog').showModal();});
   $('web-paste').addEventListener('click',()=>{$('message-dialog').showModal();});
   let browserActive = false, browserBusy = false, browserInfo = null;

@@ -4,6 +4,7 @@ Experiment runner service.
 
 from __future__ import annotations
 
+from app.services.user_ai import owned_ai
 import copy
 import json
 import time
@@ -62,6 +63,7 @@ class ExperimentRunnerService:
             return StrategyScoringService(custom_weights=custom)
         return self.scoring_service
 
+    @owned_ai
     def run_ai_pipeline(
         self,
         *,

@@ -128,7 +128,7 @@ class FailoverTests(unittest.TestCase):
 
     def test_website_llm_entry_uses_codex_only_after_primary_failure(self):
         from app.services.llm import LLMService
-        service = LLMService()
+        service = LLMService(system=True)
         messages = [{'role': 'user', 'content': 'test'}]
         with patch('app.services.ai_failover.is_primary', return_value=True), \
              patch('app.services.ai_failover.get_router', return_value=self.router), \
@@ -139,7 +139,7 @@ class FailoverTests(unittest.TestCase):
 
     def test_website_other_model_preserves_original_route(self):
         from app.services.llm import LLMService
-        service = LLMService()
+        service = LLMService(system=True)
         with patch('app.services.ai_failover.is_primary', return_value=False), \
              patch.object(service, '_call_llm_api_direct', return_value='direct') as direct, \
              patch('app.services.ai_failover.bridge_request') as bridge:

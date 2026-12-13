@@ -157,7 +157,7 @@ def is_primary(service, model=None, provider=None):
 def primary_probe():
     """直连主模型检测，绕过备用与模板兜底。"""
     from app.services.llm import LLMService, LLMProvider
-    service = LLMService()
+    service = LLMService(system=True)
     if not is_primary(service):
         raise ValueError('主模型配置已变化，请核对Claude网关')
     return service._call_openai_compatible([{'role': 'user', 'content': '只回复OK'}],

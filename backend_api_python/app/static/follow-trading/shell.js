@@ -2,6 +2,7 @@
 (() => {
   'use strict';
   const routes = {
+    '/api/settings/my-ai/ui/': '/system-config',
     '/api/follow-trading/ui/': '/telegram-follow',
     '/api/follow-trading/rational/': '/rational-follow',
     '/api/follow-trading/rational/home': '/rational-follow',

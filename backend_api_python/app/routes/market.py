@@ -151,13 +151,32 @@ def _ensure_watchlist_table():
     # Table is created by db schema init; this is only a sanity hook.
     return True
 
+@market_bp.after_request
+def private_model_config_cache(response):
+    """模型列表随账号变化，禁止浏览器及代理复用其他账号的响应。@author wuyc"""
+    if request.path.endswith('/config'):
+        response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
 @market_bp.route('/config', methods=['GET'])
+@login_required
 def get_public_config():
     """
     Public config for frontend (local mode).
     Mirrors the old PHP `/addons/quantdinger/index/getConfig` shape.
     """
     try:
+        from app.services.llm import LLMService
+        from app.services.user_ai import AIConfigurationError
+        service = LLMService()
+        try:
+            personal = service._personal_config()
+        except AIConfigurationError:
+            return jsonify({'code': 1, 'msg': '请先配置我的AI模型', 'data': {'models': {}, 'qdt_cost': {}, 'settings_path': '/system-config'}})
+        if personal is not None:
+            models = {personal['model']: personal['model']}
+            return jsonify({'code': 1, 'msg': 'success', 'data': {'models': models, 'qdt_cost': {}}})
         cfg = load_addon_config()
         models = (cfg.get('ai', {}) or {}).get('models')
         if not isinstance(models, dict) or not models:

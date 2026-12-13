@@ -16,6 +16,7 @@ from typing import Dict, Any, Optional, List, Tuple
 from decimal import Decimal, ROUND_HALF_UP
 
 from app.utils.logger import get_logger
+from app.services.user_ai import owned_ai
 from app.services.llm import LLMService
 from app.services.market_data_collector import get_market_data_collector
 
@@ -901,6 +902,7 @@ IMPORTANT:
     
     # ==================== Main Analysis ====================
     
+    @owned_ai
     def analyze(self, market: str, symbol: str, language: str = 'en-US', 
                 model: str = None, timeframe: str = "1D", user_id: int = None) -> Dict[str, Any]:
         """
@@ -920,7 +922,7 @@ IMPORTANT:
         start_time = time.time()
         
         # Get default model if not specified
-        if not model:
+        if self.llm_service._personal_config() is not None or not model:
             model = self.llm_service.get_default_model()
             logger.debug(f"Using default model: {model}")
         
@@ -1186,7 +1188,7 @@ IMPORTANT:
             logger.info("Calling LLM for analysis...")
             llm_start = time.time()
             ensemble_models = []
-            if os.getenv("ENABLE_AI_ENSEMBLE", "false").lower() == "true":
+            if self.llm_service._personal_config() is None and os.getenv("ENABLE_AI_ENSEMBLE", "false").lower() == "true":
                 env_models = (os.getenv("AI_ENSEMBLE_MODELS") or "").strip()
                 if env_models:
                     ensemble_models = [m.strip() for m in env_models.split(",") if m.strip()]
@@ -2665,12 +2667,13 @@ IMPORTANT:
     
     # ==================== Backward Compatibility ====================
     
+    @owned_ai
     def analyze_legacy_format(self, market: str, symbol: str, language: str = 'en-US',
-                              model: str = None, timeframe: str = "1D") -> Dict[str, Any]:
+                              model: str = None, timeframe: str = "1D", user_id: int = None) -> Dict[str, Any]:
         """
         Returns analysis in legacy multi-agent format for backward compatibility.
         """
-        fast_result = self.analyze(market, symbol, language, model, timeframe)
+        fast_result = self.analyze(market, symbol, language, model, timeframe, user_id=user_id)
         
         if fast_result.get("error"):
             return {
@@ -2772,7 +2775,7 @@ def get_fast_analysis_service() -> FastAnalysisService:
 
 
 def fast_analyze(market: str, symbol: str, language: str = 'en-US', 
-                 model: str = None, timeframe: str = "1D") -> Dict[str, Any]:
+                 model: str = None, timeframe: str = "1D", user_id: int = None) -> Dict[str, Any]:
     """Convenience function for fast analysis."""
     service = get_fast_analysis_service()
-    return service.analyze(market, symbol, language, model, timeframe)
+    return service.analyze(market, symbol, language, model, timeframe, user_id=user_id)

@@ -6,6 +6,8 @@ from flask import Flask
 
 def register_routes(app: Flask):
     """Register all API route blueprints"""
+    from app.services.user_ai import ensure_table
+    ensure_table()
     from app.routes.kline import kline_bp
     from app.routes.backtest import backtest_bp
     from app.routes.health import health_bp

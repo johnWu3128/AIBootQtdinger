@@ -150,6 +150,14 @@ def analyze():
         if not user_id:
             return jsonify({'code': 0, 'msg': 'Unauthorized', 'data': None}), 401
 
+        # 先检查用户自己的AI配置，缺失时不扣费、不创建后台任务。@author wuyc
+        from app.services.llm import LLMService
+        from app.services.user_ai import AIConfigurationError
+        try:
+            model = LLMService().get_default_model()
+        except AIConfigurationError as exc:
+            return jsonify({'code': 0, 'msg': str(exc), 'data': {'settings_path': '/system-config'}}), 409
+
         inflight_key = _build_inflight_key(user_id, market, symbol, timeframe)
         if not _acquire_inflight(inflight_key, ttl_sec=90):
             return jsonify({
@@ -344,6 +352,14 @@ def analyze_legacy():
         if not user_id:
             return jsonify({'code': 0, 'msg': 'Unauthorized', 'data': None}), 401
 
+        # 先检查用户自己的AI配置，缺失时不扣费、不创建后台任务。@author wuyc
+        from app.services.llm import LLMService
+        from app.services.user_ai import AIConfigurationError
+        try:
+            model = LLMService().get_default_model()
+        except AIConfigurationError as exc:
+            return jsonify({'code': 0, 'msg': str(exc), 'data': {'settings_path': '/system-config'}}), 409
+
         inflight_key = _build_inflight_key(user_id, market, symbol, timeframe)
         if not _acquire_inflight(inflight_key, ttl_sec=90):
             return jsonify({
@@ -395,7 +411,8 @@ def analyze_legacy():
             symbol=symbol,
             language=language,
             model=model,
-            timeframe=timeframe
+            timeframe=timeframe,
+            user_id=user_id
         )
         
         if result.get('error'):

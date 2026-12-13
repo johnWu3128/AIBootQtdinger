@@ -17,6 +17,70 @@ logger = get_logger(__name__)
 
 settings_bp = Blueprint('settings', __name__)
 
+
+def _my_ai_result(action):
+    """私有配置API统一禁止缓存，隐藏存储及上游异常。@author wuyc"""
+    from app.services.user_ai import AIConfigurationError
+    try:
+        response = jsonify({'code': 1, 'msg': 'success', 'data': action()})
+    except AIConfigurationError as exc:
+        response = jsonify({'code': 0, 'msg': str(exc), 'data': None})
+        response.status_code = 409
+    except Exception:
+        response = jsonify({'code': 0, 'msg': '个人AI配置操作未完成，请稍后重试', 'data': None})
+        response.status_code = 503
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@settings_bp.route('/my-ai', methods=['GET', 'PUT'])
+@login_required
+def my_ai_config():
+    """所有账号只能查看和修改自己的AI模型；管理员旧配置只对管理员生效。@author wuyc"""
+    from flask import g
+    from app.services import user_ai
+    from app.services.llm import LLMService
+    def action():
+        if request.method == 'PUT':
+            return user_ai.public_config(user_ai.save_config(g.user_id, request.get_json(silent=True)))
+        try:
+            config, user = user_ai.load_config(g.user_id)
+        except user_ai.AIConfigurationError:
+            user = user_ai.identity(g.user_id)
+            return {'configured': False, 'provider': 'custom', 'source': 'personal', 'admin': user['role'] == 'admin'}
+        source = 'administrator' if config is None else 'personal'
+        if config is None:
+            service = LLMService()
+            config = {'provider': service.provider.value, 'base_url': service.get_base_url(),
+                      'model': service.get_default_model(), 'code_model': service.get_code_generation_model(),
+                      'api_key': service.get_api_key()}
+        return {**user_ai.public_config(config, source),
+                'admin': user['role'] == 'admin'}
+    return _my_ai_result(action)
+
+
+@settings_bp.route('/my-ai/test', methods=['POST'])
+@login_required
+def test_my_ai():
+    """使用已经保存的当前用户模型验证连接，不接受他人ID或临时密钥。@author wuyc"""
+    from app.services.llm import LLMService
+    def action():
+        service = LLMService()
+        answer = service.call_llm_api([{'role': 'user', 'content': '请只回复：连接成功'}],
+            temperature=0, use_json_mode=False, use_fallback=False, try_alternative_providers=False)
+        return {'success': bool(answer), 'model': service.get_default_model()}
+    return _my_ai_result(action)
+
+
+@settings_bp.route('/my-ai/ui/')
+def my_ai_page():
+    """页面仅包含空表单，所有配置通过已认证且隔离的API读取。@author wuyc"""
+    from flask import send_from_directory
+    from pathlib import Path
+    response = send_from_directory(Path(__file__).resolve().parent.parent/'static'/'follow-trading', 'ai-settings.html')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
 # .env 文件路径
 ENV_FILE_PATH = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(__file__))), '.env')
 

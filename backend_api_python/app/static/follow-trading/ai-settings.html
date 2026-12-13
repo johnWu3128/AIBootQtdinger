@@ -1,0 +1,15 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>系统配置 · 我的AI模型</title>
+<link rel="stylesheet" href="/api/follow-trading/assets/app.css"><link rel="stylesheet" href="/api/follow-trading/assets/shell.css"><script defer src="/api/follow-trading/assets/shell.js"></script><script defer src="/api/follow-trading/assets/ai-settings.js"></script>
+<style>body{margin:0;background:#f0f2f5;color:#23466c;font:14px/1.7 system-ui,sans-serif}.ai-page{padding:28px;max-width:1100px;margin:auto}.ai-card{background:white;border:1px solid #e6ebf2;border-radius:12px;padding:28px;margin:22px 0}.ai-grid{display:grid;grid-template-columns:1fr 1fr;gap:20px}.ai-grid label{display:flex;flex-direction:column;gap:8px}input,select{box-sizing:border-box;width:100%;padding:11px;border:1px solid #d7e0eb;border-radius:5px;background:white;color:#23466c}button{padding:10px 22px;border:1px solid #1890ff;border-radius:5px;background:#1890ff;color:white;cursor:pointer;margin-right:12px}button:disabled{opacity:.5;cursor:wait}small,.ai-note{color:#748ca6}#aiStatus{white-space:pre-wrap;padding:14px;border-radius:5px;background:#eaf6fb;margin:16px 0}h1{font-size:28px;margin:0}.ai-actions{margin-top:24px}.ai-check{display:flex;align-items:center;gap:8px;margin-top:14px}.ai-check input{width:auto}@media(max-width:650px){.ai-grid{grid-template-columns:1fr}.ai-page{padding:14px}.ai-card{padding:18px}}</style></head>
+<body><main class="ai-page"><h1>系统配置</h1><p class="ai-note">配置你自己的 AI 服务，用于资产分析、指标生成、策略优化和后台 AI 分析。</p>
+<section class="ai-card"><h2>我的AI模型</h2><div id="aiStatus" role="status">正在读取当前账号配置…</div><p>配置仅对当前账号生效，其他用户无法查看或使用你的密钥。未配置时不会使用管理员的模型。</p>
+<form id="aiForm"><div class="ai-grid">
+<label>接口类型<select id="aiProvider"><option value="custom">自定义 / OpenAI兼容网关</option><option value="openrouter">OpenRouter</option><option value="openai">OpenAI兼容</option><option value="google">Google Gemini</option><option value="deepseek">DeepSeek</option><option value="grok">Grok</option><option value="minimax">MiniMax</option></select></label>
+<label>接口地址<input id="aiBase" type="url" required placeholder="https://你的网关/v1" autocomplete="off"><small>填写接口根地址，不要填写 /chat/completions。</small></label>
+<label>分析模型名称<input id="aiModel" required maxlength="200" placeholder="填写服务商提供的准确模型ID" autocomplete="off"></label>
+<label>代码生成模型（可选）<input id="aiCodeModel" maxlength="200" placeholder="留空使用分析模型" autocomplete="off"></label>
+<label>API 密钥<input id="aiKey" type="password" autocomplete="new-password" placeholder="填写你自己的API密钥"><small id="aiKeyState">密钥加密保存，保存后不会显示原文。</small></label>
+</div><label class="ai-check"><input id="aiClearKey" type="checkbox">清除已保存的密钥（仅无密钥自定义接口适用）</label>
+<div class="ai-actions"><button id="aiSave" type="submit">保存我的配置</button><button id="aiTest" type="button">测试已保存的连接</button></div><p class="ai-note">测试会向你保存的服务商发送一次简短请求，可能产生该服务商的用量费用。个人配置调用失败时不会切换到管理员的备用账号。</p></form></section>
+<section id="aiAdmin" class="ai-card" hidden><h2>管理员配置</h2><p>服务器已有的管理员模型仅供管理员使用。保存上方表单后，当前管理员优先使用个人配置。</p><a href="/#/settings" target="_parent">管理全站系统设置</a></section></main></body></html>

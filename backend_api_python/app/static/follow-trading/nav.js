@@ -7,7 +7,8 @@
     ['/rational-follow', 'RationalFollow', '理性跟单', '/api/follow-trading/rational/'],
     ['/rational-follow/guide', 'RationalGuide', '频道导航', '/api/follow-trading/rational/guide'],
     ['/rational-follow/dingtalk', 'RationalDingtalk', '钉钉播报', '/api/follow-trading/rational/dingtalk'],
-    ['/binance-paper', 'BinancePaper', '币安模拟', '/api/follow-trading/discover/']
+    ['/binance-paper', 'BinancePaper', '币安模拟', '/api/follow-trading/discover/'],
+    ['/system-config', 'PersonalAISettings', '系统配置', '/api/settings/my-ai/ui/']
   ];
   ['qv8','ay1','ay15','ly','xc','ah'].forEach(id => pages.push(['/rational-follow/project/'+id, 'RationalProject'+id, '跟单项目详情', '/api/follow-trading/rational/project/'+id]));
   let router;
@@ -36,7 +37,7 @@
     if (!menu || !router) return;
     if (owned(router.currentRoute.path)) menu.querySelectorAll('.ant-menu-item-selected').forEach(el => el.classList.remove('ant-menu-item-selected'));
     menu.querySelectorAll('[data-follow-entry]').forEach(el => {
-      const selected = el.dataset.followEntry === (router.currentRoute.path === '/telegram-follow' ? '/telegram-follow' : '/rational-follow') && owned(router.currentRoute.path);
+      const selected = el.dataset.followEntry === (['/telegram-follow','/system-config'].includes(router.currentRoute.path) ? router.currentRoute.path : '/rational-follow') && owned(router.currentRoute.path);
       el.classList.toggle('ant-menu-item-selected', selected);
       el.querySelector('a').setAttribute('aria-current', selected ? 'page' : 'false');
     });
@@ -56,14 +57,14 @@
     }
     const menu = document.querySelector('.ant-layout-sider .ant-menu');
     if (!menu) return;
-    pages.slice(0, 2).forEach(([path, , title], index) => {
+    [...pages.slice(0, 2), pages.find(x => x[0] === '/system-config')].forEach(([path, , title], index) => {
       if (menu.querySelector(`[data-follow-entry="${path}"]`)) return;
       // 清理旧版仅用于跳转独立页面的菜单。@author wuyc
       menu.querySelectorAll('a[href="/api/follow-trading/ui/"],a[href="/api/follow-trading/rational/"]').forEach(a => a.closest('li').remove());
       const item = document.createElement('li');
       item.className = 'ant-menu-item'; item.setAttribute('role', 'menuitem'); item.dataset.followEntry = path;
       const link = document.createElement('a'); link.href = '/#' + path;
-      const icon = document.createElement('span'); icon.className = 'anticon'; icon.textContent = index ? '◈' : '↗';
+      const icon = document.createElement('span'); icon.className = 'anticon'; icon.textContent = index === 2 ? '⚙' : index ? '◈' : '↗';
       const label = document.createElement('span'); label.textContent = title;
       link.append(icon, label); item.append(link); menu.append(item);
       link.addEventListener('click', e => {
