@@ -20,12 +20,30 @@
     document.querySelectorAll('[data-lang]').forEach(el=>{el.classList.toggle('active',el.dataset.lang===lang);el.setAttribute('aria-pressed',el.dataset.lang===lang?'true':'false');});
     $('faq').innerHTML=questions[lang].map(([q,a])=>`<details><summary>${escape(q)}</summary><p>${escape(a)}</p></details>`).join('');
     if(!data)return;
-    $('cards').innerHTML=data.teachers.map(x=>`<article class="card"><div class="card-top"><div><h3>${escape(x.name)}</h3><p>${escape(lang==='zh'?x.description:x.name)}${x.ratio?` <span class="tag">${escape(lang==='zh'?'定比跟单':'Ratio copy')}</span>`:''}</p></div><div class="card-actions">${x.links.map(l=>anchor(l.url,`${t('copy')} ${l.multiplier} ${t('times')}`)).join('')}</div></div><details class="fold"><summary><span><small>${escape(t('r30'))}</small> <strong class="ret">+${escape(x.returns[1])}%</strong></span><small>${escape(t('view'))} ▾</small></summary><div class="stats">${x.returns.map((v,i)=>`<div class="stat"><strong class="${Number(v)<0?'negative':''}">${Number(v)>=0?'+':''}${escape(v)}%</strong><small>${escape(t(['d7','d30','d180'][i]))}</small><div class="bar" style="width:${Math.max(2,Math.min(100,Math.abs(Number(v))/Math.max(...x.returns.map(Number))*100))}%"></div></div>`).join('')}</div><div class="stats-meta">${Object.entries(x.metrics).map(([k,v])=>`<div><span>${escape(t(k))}</span><strong>${escape(v)}</strong></div>`).join('')}</div><p><small>${escape(lang==='zh'?x.note:t('asof'))}</small></p></details></article>`).join('');
+    $('cards').innerHTML=data.teachers.map(x=>`<article class="card"><div class="card-top"><div><h3>${escape(x.name)}</h3><p>${escape(lang==='zh'?x.description:x.name)}${x.ratio?` <span class="tag">${escape(lang==='zh'?'定比跟单':'Ratio copy')}</span>`:''}</p></div><div class="card-actions">${x.links.map(l=>`<a class="gold project-entry" href="${escape(l.url)}">${escape(`${t('copy')} ${l.multiplier} ${t('times')}`)}</a>`).join('')}</div></div><details class="fold"><summary><span><small>${escape(t('r30'))}</small> <strong class="ret">+${escape(x.returns[1])}%</strong></span><small>${escape(t('view'))} ▾</small></summary><div class="stats">${x.returns.map((v,i)=>`<div class="stat"><strong class="${Number(v)<0?'negative':''}">${Number(v)>=0?'+':''}${escape(v)}%</strong><small>${escape(t(['d7','d30','d180'][i]))}</small><div class="bar" style="width:${Math.max(2,Math.min(100,Math.abs(Number(v))/Math.max(...x.returns.map(Number))*100))}%"></div></div>`).join('')}</div><div class="stats-meta">${Object.entries(x.metrics).map(([k,v])=>`<div><span>${escape(t(k))}</span><strong>${escape(v)}</strong></div>`).join('')}</div><p><small>${escape(lang==='zh'?x.note:t('asof'))}</small></p></details></article>`).join('');
     const part=location.pathname.slice(base.length).replace(/\/$/,'');
     $('home').hidden=['guide','dingtalk'].includes(part);$('directory').hidden=!$('home').hidden;
     if($('home').hidden){const isGuide=part==='guide';$('directoryTitle').textContent=t(isGuide?'channels':'ding');$('directoryLinks').innerHTML=(isGuide?data.channels:data.dingtalk).map(x=>`<article><div><h3 class="directory-name">${escape(x.name)}</h3><small>${escape(t('source'))}: win100wu.top · 2026-12-13</small></div>${anchor(x.url,t(isGuide?'telegram':'join'),'gold channel-link')}</article>`).join('');}
     for(const el of document.querySelectorAll('#community,.group-link'))el.href=group;
   }
   document.querySelectorAll('[data-lang]').forEach(el=>el.addEventListener('click',()=>{lang=el.dataset.lang;localStorage.setItem('rational-language',lang);render();}));
+  document.addEventListener('click',async e=>{
+    const button=e.target.closest('.project-entry');if(!button)return;
+    e.preventDefault();
+    let token=localStorage.getItem('Access-Token')||'';
+    try{const parsed=JSON.parse(token);token=typeof parsed==='string'?parsed:parsed.value||parsed.token||'';}catch{}
+    const notice=$('projectNotice');notice.hidden=false;notice.textContent='正在核验会员权限…';
+    try{
+      const response=await fetch('/api/follow-trading/projects/access',{headers:{Authorization:'Bearer '+token},cache:'no-store'});
+      const result=await response.json();
+      if(response.status===401){notice.textContent='请先登录澄策账号，再使用会员跟单入口。';return;}
+      if(!response.ok||result.code!==1)throw Error(result.msg||'权限核验失败，请稍后重试');
+      if(!result.data.allowed){notice.textContent='此项目仅有效会员或管理员可进入，请在个人中心开通会员。';return;}
+      notice.hidden=true;
+      const path='/rational-follow/project/'+button.href.split('/').pop();
+      if(parent!==window)parent.postMessage({type:'clearsignal:navigate',path},location.origin);
+      else location.href='/#'+path;
+    }catch(err){notice.textContent=err.message;}
+  });
   render();fetch('/api/follow-trading/assets/rational-data.json',{cache:'no-store'}).then(r=>{if(!r.ok)throw Error();return r.json();}).then(value=>{data=value;render();}).catch(()=>{$('cards').textContent=t('failed');});
 })();

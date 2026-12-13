@@ -40,7 +40,7 @@ def main():
     image = 'localhost/quantdinger-follow-backend:discovery-' + stamp
     run(['docker', 'build', '-f', str(stage/'deploy/Dockerfile.discovery-backend'), '-t', image,
          str(stage/'backend_api_python')], stdout=subprocess.DEVNULL)
-    for pattern in ('test_binance_paper.py', 'test_follow_trading.py', 'test_web_collector.py',
+    for pattern in ('test_binance_paper.py', 'test_rational_access.py', 'test_follow_trading.py', 'test_web_collector.py',
                     'test_sanma_semantics.py', 'test_history_replay.py'):
         run(['docker', 'run', '--rm', '--network', 'none', '-e', 'SECRET_KEY=isolated-discovery-regression-key',
              '-e', 'FOLLOW_WORKER_ENABLED=false', image, 'python', '-m', 'unittest', 'discover',
@@ -89,7 +89,7 @@ def main():
         run(cmd+['restart', 'frontend'])
         raise
     report = {'image': image, 'previous_image': old_image, 'backup': str(backup),
-              'browser_container_unchanged': True, 'tests': 'five suites passed'}
+              'browser_container_unchanged': True, 'tests': 'six suites passed'}
     (stage/'release.json').write_text(json.dumps(report, indent=2))
     print(json.dumps(report))
 

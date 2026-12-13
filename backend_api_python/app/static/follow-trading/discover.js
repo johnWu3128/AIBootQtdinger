@@ -75,10 +75,13 @@
   faqs.ja=[['利益が先生と異なるのはなぜですか？','開始時刻、約定価格、資金配分、レバレッジ、手数料、メッセージの遅延が異なります。表示するのは本人の仮想取引結果です。'],['どう始めますか？','ログインして参加済みの鎏渊チャンネルを接続し、仮想資金を設定して有効にします。Binance公式コピー取引はBinance側で別途確認してください。'],['利益分配はどう計算しますか？','ローカルの仮想取引では利益分配を差し引きません。外部プロジェクトの条件はBinanceの確認画面に従います。'],['いつでも停止できますか？','自動処理を無効にすると新着処理と新規指値注文の約定が停止します。既存ポジションの保護と手動の仮想決済は継続します。停止中のメッセージは再開時に遡って実行しません。'],['実行されないメッセージがあるのはなぜですか？','過去・編集済み・曖昧なメッセージ、価格取得の失敗、価格乖離、元のポジションがない場合、リスク制限などを確認してください。'],['勝率はどう計算しますか？','手数料控除後に利益が出た完了取引数を、損失と同値を含む全完了取引数で割ります。部分決済を重複集計せず、期間はUTC+8基準です。'],['グループや他の先生のリンクはどこで設定しますか？','管理者が下部で本人のグループ招待とナビゲーションを設定します。このページのBinanceシミュレーションは鎏渊専用です。']];
   function translate() {if(!['zh','en','ko','ja'].includes(lang))lang='zh';document.documentElement.lang={zh:'zh-CN',en:'en',ko:'ko',ja:'ja'}[lang];$('language').value=lang;document.querySelectorAll('[data-i18n]').forEach(el=>el.textContent=t(el.dataset.i18n));$('faqs').innerHTML=(faqs[lang]||faqs.en).map(([q,a])=>`<details><summary>${esc(q)}</summary><p>${esc(a)}</p></details>`).join('');renderNav();renderPaper();}
   function fundingVisibility() {$('credentialLabel').hidden=$('funding').value!=='account';$('capitalLabel').hidden=$('funding').value==='account';}
+  let adminNavigation=null;
   let refreshing=false;
   async function refresh() {
     if(refreshing)return;refreshing=true;
     try {navigation=await api('/discovery');renderNav();
+      $('admin').hidden=true;adminNavigation=null;
+      if(token()){try{adminNavigation=await api('/discovery/admin');$('admin').hidden=false;}catch{}}
       if(!token()){$('auth').hidden=false;$('account').hidden=true;return;}
       const results=await Promise.allSettled([api('/binance-paper?period='+$('period').value),api('/state?period=month&mode=paper')]);
       if(results[0].status==='rejected')throw results[0].reason;
@@ -93,8 +96,8 @@
     }catch(err){notify(err.message,true);}finally{button.disabled=false;}});
   $('positions').addEventListener('click',async e=>{const button=e.target.closest('[data-close]');if(!button || !confirm(t('confirmClose')))return;button.disabled=true;try{await api('/binance-paper/positions/'+encodeURIComponent(button.dataset.close)+'/close',{fraction:1});await refresh();}catch(err){notify(err.message,true);}finally{button.disabled=false;}});
   function editor(entry,index) {return `<details open class="teacher-editor" data-key="${esc(entry.key)}"><summary>${esc(entry.name)}</summary><div class="fields">${[['name','teacherName'],['telegram_url','telegram'],['dingtalk_url','dingtalk'],['binance_url','copy1'],['binance_15_url','copy15']].map(([key,label])=>`<label>${esc(t(label))}<input data-field="${key}" type="${key==='name'?'text':'url'}" value="${esc(entry[key]||'')}" ${key==='name'?'required maxlength="60"':''}></label>`).join('')}</div></details>`;}
-  $('navigation').addEventListener('submit',async e=>{e.preventDefault();try{const teachers=[...$('linkEditors').querySelectorAll('.teacher-editor')].map(el=>Object.fromEntries([['key',el.dataset.key],...[...el.querySelectorAll('[data-field]')].map(input=>[input.dataset.field,input.value])]));navigation=await api('/discovery',{group_url:$('groupUrl').value,teachers});renderNav();notify(t('saved'));}catch(err){notify(err.message,true);}});
-  $('admin').querySelector('summary').addEventListener('click',()=>{if(!$('admin').open&&navigation){$('groupUrl').value=navigation.group_url;$('linkEditors').innerHTML=navigation.teachers.map(editor).join('');}});
+  $('navigation').addEventListener('submit',async e=>{e.preventDefault();try{const teachers=[...$('linkEditors').querySelectorAll('.teacher-editor')].map(el=>Object.fromEntries([['key',el.dataset.key],...[...el.querySelectorAll('[data-field]')].map(input=>[input.dataset.field,input.value])]));adminNavigation=await api('/discovery',{group_url:$('groupUrl').value,teachers});navigation=await api('/discovery');renderNav();notify(t('saved'));}catch(err){notify(err.message,true);}});
+  $('admin').querySelector('summary').addEventListener('click',()=>{if(!$('admin').open&&adminNavigation){$('groupUrl').value=adminNavigation.group_url;$('linkEditors').innerHTML=adminNavigation.teachers.map(editor).join('');}});
   $('addTeacher').addEventListener('click',()=>{$('linkEditors').insertAdjacentHTML('beforeend',editor({key:'teacher-'+Date.now(),name:t('teacherName')}));});
   $('group').addEventListener('click',()=>{if(!navigation?.group_url)notify(t('noGroup'));});
   $('language').addEventListener('change',()=>{lang=$('language').value;localStorage.setItem('clearsignal-language',lang);translate();});

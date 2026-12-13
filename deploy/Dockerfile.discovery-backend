@@ -5,3 +5,4 @@ COPY app/services/follow_trading/binance_paper.py app/services/follow_trading/di
 COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
 COPY app/static/follow-trading/ /app/app/static/follow-trading/
 COPY tests/test_binance_paper.py /app/tests/test_binance_paper.py
+COPY tests/test_rational_access.py /app/tests/test_rational_access.py

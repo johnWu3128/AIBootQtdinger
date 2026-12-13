@@ -1,0 +1,18 @@
+/* 跟单内容统一原网站浅色卡片与蓝色交互，嵌入时保留主站导航。@author wuyc */
+:root{color-scheme:light;--bg:#f0f2f5;--ink:#20344d;--muted:#718096;--line:#e8edf2;--accent:#1890ff;--nav:#fff}
+.sidebar{background:#fff;color:#595959;border-right:1px solid #e8e8e8}
+.sidebar .brand{color:#087f8c}.sidebar .brand small{color:#718096}
+.sidebar .nav-label{color:#8c8c8c}.sidebar nav button:hover{background:#f5faff}
+.sidebar nav button.active{background:#e6f7ff;color:#1890ff;box-shadow:inset -3px 0 #1890ff;border-radius:0}
+.sidebar-bottom{border-color:#e8e8e8;color:#8c8c8c}.sidebar-bottom a{color:#595959}
+.button.primary{background:#1890ff}.button.primary:hover{background:#40a9ff}
+.metric,.source-card,.wallet,.panel{box-shadow:0 3px 14px #1e3d5a05;border-color:#edf0f4;border-radius:12px}
+.follow-embedded .sidebar{position:sticky;inset:auto;top:0;display:block;width:auto;height:auto;padding:0 20px;z-index:5;border:0;border-bottom:1px solid #e8e8e8;background:white}
+.follow-embedded .sidebar .brand,.follow-embedded .nav-label,.follow-embedded .sidebar-bottom{display:none}
+.follow-embedded #nav{display:flex;overflow:auto;gap:12px;white-space:nowrap;padding:0}
+.follow-embedded #nav button{border-radius:0;padding:14px 10px;font-size:14px;flex-shrink:0}
+.follow-embedded #nav button.active{background:white;color:#1890ff;box-shadow:inset 0 -2px #1890ff}
+.follow-embedded #nav button span{font-size:16px;width:23px}
+.follow-embedded main{margin-left:0;padding:24px 28px 0;max-width:none}
+.follow-embedded .topbar h1{color:#26486b;font-size:26px}
+@media(max-width:720px){.follow-embedded .sidebar{padding:0 12px}.follow-embedded main{margin:0;padding:20px 14px 0}.follow-embedded #nav button{padding:12px 6px}.follow-embedded .topbar{gap:12px;flex-wrap:wrap}}

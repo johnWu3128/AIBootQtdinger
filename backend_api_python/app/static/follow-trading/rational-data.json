@@ -20,7 +20,8 @@
       "links": [
         {
           "multiplier": "1",
-          "url": "https://win100wu.top/go/qv8"
+          "url": "/api/follow-trading/rational/project/qv8",
+          "project_id": "qv8"
         }
       ],
       "note": "参考站记录组合于2026-11-17开始，历史不足180天。",
@@ -43,11 +44,13 @@
       "links": [
         {
           "multiplier": "1",
-          "url": "https://win100wu.top/go/ay1"
+          "url": "/api/follow-trading/rational/project/ay1",
+          "project_id": "ay1"
         },
         {
           "multiplier": "1.5",
-          "url": "https://win100wu.top/go/ay15"
+          "url": "/api/follow-trading/rational/project/ay15",
+          "project_id": "ay15"
         }
       ],
       "note": "参考站标注原组合满额，提供1倍和1.5倍项目入口。",
@@ -69,7 +72,8 @@
       "links": [
         {
           "multiplier": "1",
-          "url": "https://win100wu.top/go/ly"
+          "url": "/api/follow-trading/rational/project/ly",
+          "project_id": "ly"
         }
       ],
       "note": "参考站标注原组合满额，外链为复制项目；须自行核对其身份。",
@@ -92,7 +96,8 @@
       "links": [
         {
           "multiplier": "1",
-          "url": "https://win100wu.top/go/xc"
+          "url": "/api/follow-trading/rational/project/xc",
+          "project_id": "xc"
         }
       ],
       "note": "参考站标注原组合满额，使用复制项目入口。",
@@ -115,7 +120,8 @@
       "links": [
         {
           "multiplier": "1",
-          "url": "https://win100wu.top/go/ah"
+          "url": "/api/follow-trading/rational/project/ah",
+          "project_id": "ah"
         }
       ],
       "note": "参考站标注原组合满额，外链为第三方复制项目。",

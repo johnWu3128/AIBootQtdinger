@@ -10,6 +10,7 @@ from flask import Blueprint, jsonify, request, g, send_from_directory
 from app.utils.auth import login_required, admin_required
 from app.services.follow_trading.runtime import get_runtime
 from app.services.follow_trading.parser import parse_message
+from app.services.follow_trading.discovery import project_access, project_required
 
 follow_bp = Blueprint('follow_trading', __name__)
 WEB = Path(__file__).resolve().parent.parent / 'static' / 'follow-trading'
@@ -170,7 +171,8 @@ def workbench():
 def asset(name):
     """提供工作台资源；不暴露账本目录。"""
     if name not in ('app.js', 'app.css', 'nav.js', 'brand-logo.svg', 'brand-mark.svg',
-                    'discover.js', 'discover.css', 'rational.js', 'rational.css', 'rational-data.json'):
+                    'discover.js', 'discover.css', 'rational.js', 'rational.css', 'rational-data.json',
+                    'shell.js', 'shell.css', 'project.js'):
         return '', 404
     response = send_from_directory(WEB, name)
     response.headers['Cache-Control'] = 'no-cache'
@@ -200,13 +202,67 @@ def rational_page(section='home'):
 @endpoint
 def discovery_public():
     """公开返回导航，不包含用户身份、余额或交易。@author wuyc"""
+    from app.services.follow_trading.discovery import public_config
+    return public_config(get_runtime().engine)
+
+
+@follow_bp.route('/discovery/admin')
+@login_required
+@project_required(admin=True)
+@endpoint
+def discovery_admin():
+    """配置编辑中的实际项目地址仅供管理员读取。@author wuyc"""
     from app.services.follow_trading.discovery import config
     return config(get_runtime().engine)
+
+
+@follow_bp.route('/projects/access')
+@login_required
+@endpoint
+def rational_access():
+    """按钮进入前核验本人会员权限，不使用浏览器自报角色。@author wuyc"""
+    return project_access()
+
+
+@follow_bp.route('/rational/project/<project_id>')
+def rational_project_page(project_id):
+    """公开空壳无项目数据，详情由受会员校验的数据接口加载。@author wuyc"""
+    from app.services.follow_trading.discovery import PROJECTS
+    if project_id not in PROJECTS:
+        return '', 404
+    response = send_from_directory(WEB, 'project.html')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@follow_bp.route('/projects/<project_id>')
+@login_required
+@project_required
+@endpoint
+def rational_project(project_id):
+    """普通会员只能获取本地详情，不下发外部地址或邀请码。@author wuyc"""
+    from app.services.follow_trading.discovery import PROJECTS
+    if project_id not in PROJECTS:
+        raise ValueError('项目不存在')
+    return {k: v for k, v in PROJECTS[project_id].items() if k not in ('source_url', 'target_url')}
+
+
+@follow_bp.route('/projects/<project_id>/addresses')
+@login_required
+@project_required(admin=True)
+@endpoint
+def rational_project_addresses(project_id):
+    """真实地址由服务端单独授权，不写入公共脚本或页面。@author wuyc"""
+    from app.services.follow_trading.discovery import PROJECTS
+    if project_id not in PROJECTS:
+        raise ValueError('项目不存在')
+    return {k: PROJECTS[project_id][k] for k in ('source_url', 'target_url')}
 
 
 @follow_bp.route('/discovery', methods=['POST'])
 @login_required
 @admin_required
+@project_required(admin=True)
 @endpoint
 def discovery_save():
     """仅站点管理员可修改全站群入口及导航。@author wuyc"""
