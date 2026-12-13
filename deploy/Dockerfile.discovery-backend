@@ -1,0 +1,7 @@
+# 在已验证版本上增量发布项目导航与币安模拟，不重建浏览器资料。@author wuyc
+ARG BACKEND_BASE=localhost/quantdinger-follow-backend:sanma-context-20261212-3
+FROM ${BACKEND_BASE}
+COPY app/services/follow_trading/binance_paper.py app/services/follow_trading/discovery.py app/services/follow_trading/runtime.py /app/app/services/follow_trading/
+COPY app/routes/follow_trading.py /app/app/routes/follow_trading.py
+COPY app/static/follow-trading/ /app/app/static/follow-trading/
+COPY tests/test_binance_paper.py /app/tests/test_binance_paper.py

@@ -169,11 +169,77 @@ def workbench():
 @follow_bp.route('/assets/<path:name>')
 def asset(name):
     """提供工作台资源；不暴露账本目录。"""
-    if name not in ('app.js', 'app.css', 'nav.js', 'brand-logo.svg', 'brand-mark.svg'):
+    if name not in ('app.js', 'app.css', 'nav.js', 'brand-logo.svg', 'brand-mark.svg',
+                    'discover.js', 'discover.css', 'rational.js', 'rational.css', 'rational-data.json'):
         return '', 404
     response = send_from_directory(WEB, name)
     response.headers['Cache-Control'] = 'no-cache'
     return response
+
+
+@follow_bp.route('/discover/')
+def discover_page():
+    """独立项目导航，沿用澄策品牌及原网站登录。@author wuyc"""
+    response = send_from_directory(WEB, 'discover.html')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@follow_bp.route('/rational/')
+@follow_bp.route('/rational/<section>')
+def rational_page(section='home'):
+    """理性跟单展示及频道导航，使用本站群入口。@author wuyc"""
+    if section not in ('home', 'guide', 'dingtalk'):
+        return jsonify({'code': 404, 'msg': '页面不存在'}), 404
+    response = send_from_directory(WEB, 'rational.html')
+    response.headers['Cache-Control'] = 'no-store'
+    return response
+
+
+@follow_bp.route('/discovery')
+@endpoint
+def discovery_public():
+    """公开返回导航，不包含用户身份、余额或交易。@author wuyc"""
+    from app.services.follow_trading.discovery import config
+    return config(get_runtime().engine)
+
+
+@follow_bp.route('/discovery', methods=['POST'])
+@login_required
+@admin_required
+@endpoint
+def discovery_save():
+    """仅站点管理员可修改全站群入口及导航。@author wuyc"""
+    from app.services.follow_trading.discovery import config
+    return config(get_runtime().engine, body())
+
+
+@follow_bp.route('/binance-paper', methods=['GET', 'POST'])
+@login_required
+@endpoint
+def binance_paper():
+    """本人独立币安模拟；接口不提供实盘执行选项。@author wuyc"""
+    manager = get_runtime().binance_paper
+    if request.method == 'POST':
+        manager.save(g.user_id, body())
+    return manager.state(g.user_id, request.args.get('period', 'day'))
+
+
+@follow_bp.route('/binance-paper/positions/<position_id>/close', methods=['POST'])
+@login_required
+@endpoint
+def binance_paper_close(position_id):
+    """按币安当前买卖价平本人模拟持仓。@author wuyc"""
+    data = body()
+    return get_runtime().binance_paper.engine.close_position(g.user_id, position_id, data.get('fraction', 1))
+
+
+@follow_bp.route('/binance-paper/quote')
+@login_required
+@endpoint
+def binance_paper_quote():
+    """显示实际行情来源与时间，行情不可用时明确失败。@author wuyc"""
+    return get_runtime().binance_paper.engine.market.quote(request.args.get('symbol', 'BTC-USDT-SWAP'))
 
 
 @follow_bp.route('/state')

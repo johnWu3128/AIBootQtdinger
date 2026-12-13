@@ -1,0 +1,221 @@
+{
+  "source": "https://win100wu.top/",
+  "source_data_date": "2026-12-06",
+  "captured_at": "2026-12-13",
+  "teachers": [
+    {
+      "name": "老恶魔龙头股",
+      "description": "龙头股私域 · 合约 8 年老手",
+      "returns": [
+        "139.70",
+        "1138.74",
+        "1138.74"
+      ],
+      "metrics": {
+        "slots": "107 / 1000",
+        "aum": "185,888.53 USDT",
+        "share": "10%",
+        "followers": "+89,553.12 USDT"
+      },
+      "links": [
+        {
+          "multiplier": "1",
+          "url": "https://win100wu.top/go/qv8"
+        }
+      ],
+      "note": "参考站记录组合于2026-11-17开始，历史不足180天。",
+      "ratio": true
+    },
+    {
+      "name": "熬鹰资本",
+      "description": "带单 188 天 · 管理资金 605 万 U",
+      "returns": [
+        "-35.50",
+        "52.30",
+        "1294.97"
+      ],
+      "metrics": {
+        "slots": "1000 / 1000",
+        "aum": "6,055,587.29 USDT",
+        "followers": "> 10,980,000 USDT",
+        "share": "复制1倍：8%"
+      },
+      "links": [
+        {
+          "multiplier": "1",
+          "url": "https://win100wu.top/go/ay1"
+        },
+        {
+          "multiplier": "1.5",
+          "url": "https://win100wu.top/go/ay15"
+        }
+      ],
+      "note": "参考站标注原组合满额，提供1倍和1.5倍项目入口。",
+      "ratio": false
+    },
+    {
+      "name": "鎏渊",
+      "description": "带单 165 天 · 近180天 +66,423%",
+      "returns": [
+        "102.43",
+        "96.76",
+        "66423.71"
+      ],
+      "metrics": {
+        "slots": "600 / 600",
+        "aum": "2,341,118.06 USDT",
+        "share": "原组合15% / 复制1倍8%"
+      },
+      "links": [
+        {
+          "multiplier": "1",
+          "url": "https://win100wu.top/go/ly"
+        }
+      ],
+      "note": "参考站标注原组合满额，外链为复制项目；须自行核对其身份。",
+      "ratio": false
+    },
+    {
+      "name": "Btc星辰",
+      "description": "带单 411 天 · 定比跟单",
+      "returns": [
+        "32.93",
+        "130.30",
+        "217.04"
+      ],
+      "metrics": {
+        "slots": "500 / 500",
+        "aum": "3,095,436.93 USDT",
+        "share": "10%",
+        "followers": "+4,419,383.33 USDT"
+      },
+      "links": [
+        {
+          "multiplier": "1",
+          "url": "https://win100wu.top/go/xc"
+        }
+      ],
+      "note": "参考站标注原组合满额，使用复制项目入口。",
+      "ratio": true
+    },
+    {
+      "name": "Alpha猎手2026",
+      "description": "小资金账户 · 近30天 +308%",
+      "returns": [
+        "56.54",
+        "308.77",
+        "1966.18"
+      ],
+      "metrics": {
+        "slots": "1000 / 1000",
+        "aum": "682,474.25 USDT",
+        "winrate": "65.88%",
+        "drawdown": "5.78%"
+      },
+      "links": [
+        {
+          "multiplier": "1",
+          "url": "https://win100wu.top/go/ah"
+        }
+      ],
+      "note": "参考站标注原组合满额，外链为第三方复制项目。",
+      "ratio": true
+    }
+  ],
+  "channels": [
+    {
+      "name": "老恶魔实盘播报",
+      "url": "https://win100wu.top/chan/laoemoshipan"
+    },
+    {
+      "name": "熬鹰实盘监控",
+      "url": "https://win100wu.top/chan/aoyingshipan"
+    },
+    {
+      "name": "鎏渊实盘监控",
+      "url": "https://win100wu.top/chan/liuyuanshipan"
+    },
+    {
+      "name": "鎏渊私域实盘监控",
+      "url": "https://t.me/+K50WbEAtC1UzZjI1"
+    },
+    {
+      "name": "孙满仓实盘监控",
+      "url": "https://win100wu.top/chan/sunmancangshipan"
+    },
+    {
+      "name": "金木爱交易实盘监控",
+      "url": "https://win100wu.top/chan/jinmushipan"
+    },
+    {
+      "name": "Bran Brandon实盘监控",
+      "url": "https://win100wu.top/chan/branshipan"
+    },
+    {
+      "name": "爽翻天实盘监控",
+      "url": "https://win100wu.top/chan/shuangfantianshipan"
+    },
+    {
+      "name": "Sky株式会社实盘监控",
+      "url": "https://win100wu.top/chan/skyshipan"
+    },
+    {
+      "name": "Btc星辰实盘监控",
+      "url": "https://win100wu.top/chan/btcxingchenshipan"
+    },
+    {
+      "name": "Alpha猎手2026实盘监控",
+      "url": "https://t.me/+WD1M9aFvrlE0NjRl"
+    }
+  ],
+  "dingtalk": [
+    {
+      "name": "科学同步播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,ekQn1QYpbBZf5BCKc6yanJMm7V2HzMVSjs5eNQQ8J2xwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "熬鹰播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,VOO0fgioQLei8QK26WBSOY9VTFauSLVYAvR69q79yRpwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "老恶魔播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,C1JFBIOPwBj3P4ytGlrH/I9VTFauSLVYFQtSRCXdFwNwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "鎏渊公域播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,UzIpJ8Gm+Un0a0PzQPx4cEGP4/58RynkBw9nt8gxEZdwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "鎏渊私域播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,ds6V3g3B6JSBdLeplDlB4xMB00tUMFbUoDmpUAyAb3NwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "孙满仓播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,b/ZJ9boyMuQ0v4QFp+VVBMI3NkBrBg0C8B5w3fh7cWJwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "金木播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,JxcYsv0anOga9duyhwyPhHdTFRTgkJnl8+JTuPyNM3hwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "Bran播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,E6vO5VmaHcsOEzQEJB9uBZkJ5DNqB1JM9LD39f1GZXRwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "爽翻天播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,sk+Y4Ig7rwDn/g0sS6wKBlK+mUHz5A7Kbq7y5WcWL5hwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "Sky播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,7CvTYsUVWMOUNRmEEV07xDwUlQ1ZaL9qalHafSQ+z0lwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "BTC星辰播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,ruqK49r9DztNkzmcPFVVpLsmXm1L7kOyBw9nt8gxEZdwJWsNStXpbA==&_dt_no_comment=1&origin=11"
+    },
+    {
+      "name": "Alpha猎手2026播报",
+      "url": "https://qr.dingtalk.com/action/joingroup?code=v1,k1,juUN5K8rr3EtS8W5ZlEewqHhhXw07FPrZqasC2uWCry9AN2XwsPGIg==&_dt_no_comment=1&origin=11"
+    }
+  ]
+}

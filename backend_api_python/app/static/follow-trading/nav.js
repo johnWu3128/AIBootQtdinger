@@ -10,6 +10,10 @@
     const icon = document.createElement('span'); icon.className = 'anticon'; icon.textContent = '↗';
     const label = document.createElement('span'); label.textContent = 'Telegram 跟单';
     link.append(icon,label); item.append(link); menu.append(item);
+    const discovery = document.createElement('li'); discovery.className = 'ant-menu-item';
+    discovery.setAttribute('role', 'menuitem');
+    const entry = document.createElement('a'); entry.href = '/api/follow-trading/rational/';
+    entry.textContent = '◈ 理性跟单'; discovery.append(entry); menu.append(discovery);
   }
   const observer = new MutationObserver(addEntry);
   observer.observe(document.documentElement,{childList:true,subtree:true}); addEntry();

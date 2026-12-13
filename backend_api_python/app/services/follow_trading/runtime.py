@@ -16,6 +16,8 @@ class Runtime:
     def __init__(self):
         import portalocker
         self.engine = FollowEngine()
+        from .binance_paper import BinancePaper
+        self.binance_paper = BinancePaper(self.engine)
         self.telegram = None
         self.leader = False
         lock_path = Path(str(self.engine.store.path) + '.worker.lock')
@@ -29,6 +31,7 @@ class Runtime:
             from .telegram_client import TelegramManager
             self.telegram = TelegramManager(self.engine)
             threading.Thread(target=self._work, name='FollowTradingWorker', daemon=True).start()
+            threading.Thread(target=self._binance_work, name='BinancePaperWorker', daemon=True).start()
 
     def _work(self):
         """重启后继续核对已有挂单和保护条件，不重放已执行信号。"""
@@ -41,6 +44,15 @@ class Runtime:
                 ReplayManager(self.engine).refresh_due()
             except Exception as exc:
                 self.engine.last_error = '跟单工作线程：' + type(exc).__name__
+            time.sleep(5)
+
+    def _binance_work(self):
+        """独立轮询币安，避免OKX历史回放阻塞新消息模拟。@author wuyc"""
+        while True:
+            try:
+                self.binance_paper.tick()
+            except Exception:
+                self.binance_paper.last_error = '币安模拟线程未完成本轮处理，等待下轮核对'
             time.sleep(5)
 
 
